@@ -6,6 +6,9 @@ on:
       - juaben-quizforge-android-001
 permissions:
   contents: read
+concurrency:
+  group: quizforge-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build-apk:
     runs-on: ubuntu-latest
