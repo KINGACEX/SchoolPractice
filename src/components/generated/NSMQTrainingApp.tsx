@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { validateImportedQuestionBank } from "../../lib/question-bank";
 import { TextToSpeech } from "@capacitor-community/text-to-speech";
 type Subject = "Biology" | "Chemistry" | "Physics" | "Mathematics";
 type Round = "Fundamentals" | "Speed Race" | "Problem of the Day" | "True / False" | "Riddles";
@@ -445,18 +446,27 @@ export const NSMQTrainingApp = () => {
   };
   const importBank = (f?: File) => {
     if (!f) return;
-    const r = new FileReader();
-    r.onload = () => {
+    if (f.size > 2 * 1024 * 1024) {
+      setToast("Import rejected: keep question-bank files below 2 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => setToast("Import failed: the selected file could not be read.");
+    reader.onload = () => {
       try {
-        const data = JSON.parse(String(r.result));
-        if (!Array.isArray(data)) throw Error();
-        setBank(v => [...v, ...data]);
-        setToast("Question bank imported.");
+        const data: unknown = JSON.parse(String(reader.result));
+        const result = validateImportedQuestionBank(data, bank.map(item => item.id), uid);
+        if (!result.ok) {
+          setToast("Import rejected: " + result.error);
+          return;
+        }
+        setBank(current => [...current, ...result.questions]);
+        setToast(result.questions.length + " validated question(s) imported. Existing IDs were protected.");
       } catch {
-        setToast("Import failed: invalid JSON question bank.");
+        setToast("Import failed: the file is not valid JSON.");
       }
     };
-    r.readAsText(f);
+    reader.readAsText(f);
   };
   const addQuestion = () => {
     if (!draft.topic.trim() || !draft.prompt.trim() || !draft.answer.trim()) {
