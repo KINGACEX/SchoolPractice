@@ -378,10 +378,9 @@ export const NSMQTrainingApp = () => {
   const dueReview = bank.filter(item => reviewCards[item.id] && reviewCards[item.id].dueAt <= Date.now());
   const upcomingReview = bank.filter(item => reviewCards[item.id] && reviewCards[item.id].dueAt > Date.now()).sort((a,b) => reviewCards[a.id].dueAt - reviewCards[b.id].dueAt).slice(0,5);
   const start = () => {
-    let pool = bank.filter(x => x.round === round && (subject === "All subjects" || x.subject === subject) && (level === "All levels" || x.level === level));
-    if (!pool.length) pool = bank.filter(x => subject === "All subjects" || x.subject === subject);
+    const pool = bank.filter(x => x.round === round && (subject === "All subjects" || x.subject === subject) && (level === "All levels" || x.level === level));
     if (!pool.length) {
-      setToast("No questions match these filters.");
+      setToast("No questions match this subject, round and difficulty. Adjust a filter or add matching questions to the bank.");
       return;
     }
     const shuffledPool = [...pool];
