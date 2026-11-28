@@ -498,6 +498,17 @@ export const NSMQTrainingApp = () => {
     setSession([]);
     setDone(false);
     setRevealed(false);
+    setAnswer("");
+    setHint(false);
+    setRiddleTimerActive(false);
+    setMentalActive(false);
+    setMentalAnswer("");
+    setMentalFeedback("");
+    setMentalIndex(0);
+    setMentalOrder([]);
+    setMentalScore(0);
+    setMentalLeft(10);
+    TextToSpeech.stop().catch(() => {});
     setToast("Switched to " + next.name + ". Your personal progress is loaded.");
   };
   const createProfile = () => {
@@ -514,6 +525,17 @@ export const NSMQTrainingApp = () => {
     setSession([]);
     setDone(false);
     setRevealed(false);
+    setAnswer("");
+    setHint(false);
+    setRiddleTimerActive(false);
+    setMentalActive(false);
+    setMentalAnswer("");
+    setMentalFeedback("");
+    setMentalIndex(0);
+    setMentalOrder([]);
+    setMentalScore(0);
+    setMentalLeft(10);
+    TextToSpeech.stop().catch(() => {});
     setToast("Profile created. Your progress starts separately.");
   };
   const nav = ["Home", "Train", "Mental Math", "Voice Coach", "Physics", "Chemistry", "Team room", "Performance", "Question bank", "Profiles", "Review Lab"];
