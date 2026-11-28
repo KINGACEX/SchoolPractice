@@ -27,6 +27,8 @@ jobs:
           ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - name: Install dependencies
         run: npm install
+      - name: Run question-bank validation tests
+        run: npm test
       - name: Download JUASS and Unsplash visual assets
         run: |
           mkdir -p public/images
