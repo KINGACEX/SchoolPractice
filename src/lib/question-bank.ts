@@ -1,16 +1,16 @@
 export type BankQuestion = {
-  id?: string;
+  id: string;
   subject: "Biology" | "Chemistry" | "Physics" | "Mathematics";
   topic: string;
   round: "Fundamentals" | "Speed Race" | "Problem of the Day" | "True / False" | "Riddles";
   level: "Foundation" | "Intermediate" | "Advanced";
   prompt: string;
   answer: string;
-  explanation?: string;
+  explanation: string;
   options?: string[];
   clues?: string[];
   hint?: string;
-  source?: string;
+  source: string;
 };
 
 const subjects = new Set(["Biology", "Chemistry", "Physics", "Mathematics"]);
