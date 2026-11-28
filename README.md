@@ -1,6 +1,6 @@
 # Juaben Senior High School — QUIZFORGE NSMQ Training Lab
 
-Android-first, offline-capable team practice app. Includes five quiz formats, timed drills, explanations, team roster and rotation, performance history, question-bank authoring/import/export, and Mental Math modes: Quick Fire, Accuracy Mode, Mixed Challenge and Team Relay.
+Android-first, offline-capable team practice app. Includes five quiz formats, timed drills, explanations, team roster and rotation, performance history, question-bank authoring/import/export, Mental Math modes, and a profile-local spaced Review Lab.
 
 The seed bank contains original demonstration questions, not official NSMQ past questions. Teacher review is recommended. Independent project; not affiliated with Primetime or official NSMQ.
 
