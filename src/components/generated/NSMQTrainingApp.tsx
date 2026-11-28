@@ -456,7 +456,7 @@ export const NSMQTrainingApp = () => {
       try {
         const data: unknown = JSON.parse(String(reader.result));
         const result = validateImportedQuestionBank(data, bank.map(item => item.id), uid);
-        if (!result.ok) {
+        if (result.ok === false) {
           setToast("Import rejected: " + result.error);
           return;
         }
