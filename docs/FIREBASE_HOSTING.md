@@ -7,7 +7,22 @@
 - SPA fallback: all routes rewrite to `/index.html`
 
 ## Current deployment status
-Configuration is prepared in the repository. No public deployment has been performed.
+Firebase Hosting configuration and a manually triggered deployment workflow are committed. No public deployment has been performed.
+
+## One-time GitHub setup
+The repository owner must configure a GitHub Actions secret named:
+
+`FIREBASE_SERVICE_ACCOUNT_JUABEN_QUIZFORGE`
+
+The secret value must be the JSON key for a dedicated Google Cloud service account in project `juaben-quizforge`, granted only the Firebase Hosting deployment permissions needed for this task (start with the Firebase Hosting Admin role; avoid Owner/Editor). Create and store the key directly in GitHub repository Settings → Secrets and variables → Actions. Never paste it into chat, commit it to Git, or place it in an app's frontend environment.
+
+Also ensure the Firebase Hosting API is enabled for the project.
+
+## Deploy only after review and explicit approval
+The workflow `.github/workflows/firebase-hosting.yml` is manual-only. It runs tests and a production build, then deploys the Hosting site to the live channel. Since this makes the website public, do not run the workflow until the owner explicitly approves public launch.
+
+Workflow page:
+https://github.com/KINGACEX/SchoolPractice/actions/workflows/firebase-hosting.yml
 
 ## Local verification
 1. Install Node.js (LTS) and Firebase CLI.
@@ -18,11 +33,8 @@ Configuration is prepared in the repository. No public deployment has been perfo
 6. Run `firebase use juaben-quizforge`.
 7. Preview locally with `firebase emulators:start --only hosting` or `firebase hosting:channel:deploy preview`.
 
-## Production deployment gate
-Firebase Hosting publishes a public website. Do not run `firebase deploy --only hosting` until the owner explicitly approves the public launch and the production build has been reviewed.
-
 ## Security and data scope
 This initial Hosting configuration does not enable Firestore, Authentication, Analytics, or any cloud data collection. Keep learner profiles, scores, and study history local until a separate cloud-sync design and security rules are reviewed.
 
 ## CI/CD
-A GitHub Actions deployment workflow is not enabled yet. Before enabling it, configure a least-privilege deployment identity through GitHub Actions secrets or workload identity federation. Never commit service-account JSON, private keys, passwords, or access tokens.
+Production deployment is manual-only. The GitHub Actions workflow expects the secret above. No credential is stored in the repository.
