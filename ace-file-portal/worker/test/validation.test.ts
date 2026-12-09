@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanFilename, extensionOf, hasValidSignature, maxFileBytes } from "../src/index";
+import { cleanFilename, extensionOf, hasValidSignature, maxFileBytes, readBodyWithinLimit } from "../src/index";
 
 describe("filename validation", () => {
   it("keeps only the final path component", () => {
@@ -45,5 +45,23 @@ describe("upload size configuration", () => {
 
   it("allows a lower configured cap", () => {
     expect(maxFileBytes({ MAX_FILE_BYTES: "1048576" })).toBe(1048576);
+  });
+});
+
+describe("bounded request body reader", () => {
+  it("reads a body within the configured limit", async () => {
+    const request = new Request("https://example.test/api/files", { method: "POST", body: "study notes" });
+    const result = await readBodyWithinLimit(request, 20);
+    expect(new TextDecoder().decode(result!)).toBe("study notes");
+  });
+
+  it("rejects a body that exceeds the configured limit", async () => {
+    const request = new Request("https://example.test/api/files", { method: "POST", body: "this body is too large" });
+    expect(await readBodyWithinLimit(request, 5)).toBeNull();
+  });
+
+  it("returns an empty body when no stream is present", async () => {
+    const request = new Request("https://example.test/api/files", { method: "POST" });
+    expect((await readBodyWithinLimit(request, 5))?.byteLength).toBe(0);
   });
 });
