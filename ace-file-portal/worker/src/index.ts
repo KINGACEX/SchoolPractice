@@ -290,12 +290,14 @@ async function route(request: Request, env: Env): Promise<Response> {
       const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
       const token = newShareToken();
       const tokenHash = await hashShareToken(token);
-      await env.DB.prepare(
-        "UPDATE share_tokens SET revoked_at = ? WHERE file_id = ? AND owner_id = ? AND revoked_at IS NULL",
-      ).bind(createdAt, fileId, identity.id).run();
-      await env.DB.prepare(
-        "INSERT INTO share_tokens (token_hash, file_id, owner_id, created_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)",
-      ).bind(tokenHash, fileId, identity.id, createdAt, expiresAt).run();
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE share_tokens SET revoked_at = ? WHERE file_id = ? AND owner_id = ? AND revoked_at IS NULL",
+        ).bind(createdAt, fileId, identity.id),
+        env.DB.prepare(
+          "INSERT INTO share_tokens (token_hash, file_id, owner_id, created_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)",
+        ).bind(tokenHash, fileId, identity.id, createdAt, expiresAt),
+      ]);
       return json({ url: new URL("/api/share/" + token, request.url).toString(), expiresAt }, 201);
     }
     if (request.method === "DELETE") {
