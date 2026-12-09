@@ -32,6 +32,7 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [uploadingName, setUploadingName] = useState("");
+  const [uploadProgress, setUploadProgress] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const loadFiles = useCallback(async (term = "") => {
@@ -72,17 +73,29 @@ export default function App() {
     if (file.size === 0) { setMessage("Empty files cannot be uploaded."); return; }
     setBusy(true); setUploadingName(file.name); setMessage("");
     try {
-      const response = await fetch("/api/files", {
-        method: "POST", credentials: "same-origin",
-        headers: { "content-type": file.type || "application/octet-stream", "x-file-name": encodeURIComponent(file.name) },
-        body: file,
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/files");
+        xhr.withCredentials = true;
+        xhr.setRequestHeader("content-type", file.type || "application/octet-stream");
+        xhr.setRequestHeader("x-file-name", encodeURIComponent(file.name));
+        xhr.upload.onprogress = event => {
+          if (event.lengthComputable) setUploadProgress(Math.round((event.loaded / event.total) * 100));
+        };
+        xhr.onload = () => {
+          let result: ApiError = {};
+          try { result = JSON.parse(xhr.responseText) as ApiError; } catch { /* non-JSON response */ }
+          if (xhr.status >= 200 && xhr.status < 300) resolve();
+          else reject(new Error(result.error || "Upload failed (" + xhr.status + ")."));
+        };
+        xhr.onerror = () => reject(new Error("Network error during upload."));
+        xhr.send(file);
       });
-      await readJson<{ file: PortalFile }>(response);
       await loadFiles(searchTerm);
       setMessage("Upload complete.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Upload failed. Please retry.");
-    } finally { setBusy(false); setUploadingName(""); }
+    } finally { setBusy(false); setUploadingName(""); setUploadProgress(0); }
   }
 
   async function deleteFile(file: PortalFile) {
@@ -110,7 +123,7 @@ export default function App() {
     <main className="shell">
       <header className="topbar">
         <a className="brand" href="/" aria-label="ACE File Portal home"><span className="brand-mark">A</span><span>ACE <b>FILE PORTAL</b></span></a>
-        <span className="private-pill"><LockKeyhole size={14} /> {isReady ? "Private workspace" : "Private access"}</span>
+        <div className="header-actions"><span className="private-pill"><LockKeyhole size={14} /> {isReady ? "Private workspace" : "Private access"}</span>{isReady && <a className="signout-link" href="/cdn-cgi/access/logout">Sign out</a>}</div>
       </header>
 
       <section className="hero">
@@ -157,7 +170,7 @@ export default function App() {
           <span className="format-note">PDF, DOCX, DOC, TXT, PNG, JPG and JPEG · Maximum 20 MiB per file</span>
         </div>}
 
-        {isReady && files.length > 0 && <div className="list-footer">{busy && <span>{uploadingName ? "Uploading " + uploadingName + "…" : "Working…"}</span>}
+        {isReady && files.length > 0 && <div className="list-footer">{busy && <span>{uploadingName ? "Uploading " + uploadingName + "…" : "Working…"}</span>}{busy && uploadingName && <div className="progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="progress-fill" style={{ width: uploadProgress + "%" }} /></div>}
           <button className="upload-button compact" type="button" disabled={busy} onClick={() => fileInput.current?.click()}><CloudUpload size={16} /> Upload file</button>
           <input ref={fileInput} className="visually-hidden" type="file" accept={ACCEPTED} onChange={uploadSelected} disabled={busy} />
         </div>}
