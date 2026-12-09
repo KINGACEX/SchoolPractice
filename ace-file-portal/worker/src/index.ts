@@ -119,6 +119,38 @@ export function maxFileBytes(env: Env): number {
   return Math.min(configured, DEFAULT_MAX_FILE_BYTES);
 }
 
+/**
+ * Reads an upload body without ever buffering more than the configured limit.
+ * Returns null when the stream exceeds the limit.
+ */
+export async function readBodyWithinLimit(request: Request, limit: number): Promise<Uint8Array | null> {
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return result;
+}
+
 function fileDto(row: { file_id: string; name: string; content_type: string; size_bytes: number; created_at: string }) {
   return {
     id: row.file_id,
@@ -191,13 +223,19 @@ async function route(request: Request, env: Env): Promise<Response> {
     const contentType = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
     if (contentType !== rule.mime) return json({ error: "File type does not match its extension." }, 415);
 
-    const declaredLength = Number(request.headers.get("content-length"));
     const limit = maxFileBytes(env);
-    if (Number.isFinite(declaredLength) && declaredLength > limit) return json({ error: "File exceeds the 20 MiB upload limit." }, 413);
+    const lengthHeader = request.headers.get("content-length");
+    if (lengthHeader !== null) {
+      const declaredLength = Number(lengthHeader);
+      if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) {
+        return json({ error: "Invalid content length." }, 400);
+      }
+      if (declaredLength > limit) return json({ error: "File exceeds the 20 MiB upload limit." }, 413);
+    }
 
-    const bytes = new Uint8Array(await request.arrayBuffer());
+    const bytes = await readBodyWithinLimit(request, limit);
+    if (bytes === null) return json({ error: "File exceeds the 20 MiB upload limit." }, 413);
     if (bytes.length === 0) return json({ error: "Empty files cannot be uploaded." }, 400);
-    if (bytes.length > limit) return json({ error: "File exceeds the 20 MiB upload limit." }, 413);
     if (!hasValidSignature(bytes, rule.signature)) return json({ error: "File content does not match the selected file type." }, 415);
 
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
