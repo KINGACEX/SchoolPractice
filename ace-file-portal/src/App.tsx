@@ -170,10 +170,11 @@ export default function App() {
           <span className="format-note">PDF, DOCX, DOC, TXT, PNG, JPG and JPEG · Maximum 20 MiB per file</span>
         </div>}
 
-        {isReady && files.length > 0 && <div className="list-footer">{busy && <span>{uploadingName ? "Uploading " + uploadingName + "…" : "Working…"}</span>}{busy && uploadingName && <div className="progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="progress-fill" style={{ width: uploadProgress + "%" }} /></div>}
+        {isReady && files.length > 0 && <div className="list-footer">{busy && <span>{uploadingName ? "Uploading " + uploadingName + "…" : "Working…"}</span>}
           <button className="upload-button compact" type="button" disabled={busy} onClick={() => fileInput.current?.click()}><CloudUpload size={16} /> Upload file</button>
           <input ref={fileInput} className="visually-hidden" type="file" accept={ACCEPTED} onChange={uploadSelected} disabled={busy} />
         </div>}
+        {busy && uploadingName && <div className="upload-progress" role="status"><span>Uploading {uploadingName}: {uploadProgress}%</span><div className="progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="progress-fill" style={{ width: uploadProgress + "%" }} /></div></div>}
         {message && <p className={"feedback " + (message.includes("complete") || message.includes("deleted") ? "success" : "")} role="status">{message}</p>}
       </section>
 
