@@ -108,6 +108,7 @@ export default function App() {
       const response = await fetch("/api/files/" + file.id, { method: "DELETE", credentials: "same-origin" });
       if (!response.ok && response.status !== 204) await readJson<ApiError>(response);
       setFiles(current => current.filter(item => item.id !== file.id));
+      if (shareFileId === file.id) { setShareUrl(""); setShareFileId(null); setShareExpiresAt(null); }
       setMessage("File deleted.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not delete this file.");
