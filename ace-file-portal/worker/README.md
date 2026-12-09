@@ -22,7 +22,7 @@ Send the raw file bytes as the request body, not multipart form data:
 - `X-File-Name`: URL-encoded original filename
 - Request body: file bytes
 
-The Worker enforces a 20 MiB maximum, checks the extension/MIME pair and checks common file signatures. DOCX is checked as a ZIP container and DOC as an OLE container; this is not malware scanning or deep document validation.
+The Worker enforces a 20 MiB per-file maximum, a 250 MiB per-account storage cap, a 30-upload rolling 24-hour per-account limit, a 1 GiB global storage cap, and a 10,000-file global cap. It checks the extension/MIME pair and common file signatures. DOCX is checked as a ZIP container and DOC as an OLE container; this is not malware scanning or deep document validation.
 
 ## Required bindings and configuration
 
@@ -39,6 +39,6 @@ No database or bucket has been created. The placeholder database ID in `wrangler
 - Downloads are streamed through the authenticated Worker; no public object URL is returned.
 - Responses are marked no-store; file responses use nosniff and a safe ASCII download filename.
 - Uploads are buffered up to 20 MiB in the Worker before writing to R2.
-- Rate limiting, malware scanning, account recovery, user-facing sign-in, folder support, and audit logging are not implemented yet.
+- A basic rolling 24-hour per-account upload cap and storage quotas are implemented. Fine-grained IP rate limiting, malware scanning, account recovery, user-facing sign-in, folder support, and audit logging are not implemented yet.
 - Cloudflare Access must be configured to protect the hostname and restrict access to intended users before the API is usable.
 - Do not place tokens, secrets, private files, or account exports in this repository.
