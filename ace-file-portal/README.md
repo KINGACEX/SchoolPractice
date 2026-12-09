@@ -5,12 +5,12 @@ A mobile-first private file portal for educational materials. This project lives
 ## Current status
 
 - Branch: `ace-file-portal`
-- Frontend: dashboard and authenticated-library UI implemented; GitHub Actions frontend typecheck and production build passed on the current frontend source.
-- API: Cloudflare Worker source, D1 migrations, upload-size streaming guard, atomic share-link rotation, and unit tests added; Worker typecheck and tests remain unverified after correcting a package-version issue.
+- Frontend: dashboard and authenticated-library UI implemented; GitHub Actions frontend typecheck and production build passed.
+- API: Cloudflare Worker source, D1 migrations, bounded upload reader, atomic share-link rotation, one-active-share database constraint, and unit tests added; Worker typecheck and unit tests passed in GitHub Actions.
 - Authentication: Cloudflare Access JWT verification implemented in source; account/hostname configuration not provisioned.
 - Storage: private R2 binding specified; bucket not created or connected.
 - Database: D1 schema committed; database not created or connected.
-- CI: frontend build/typecheck and Worker typecheck/test workflow added; successful results have not yet been confirmed.
+- CI: frontend typecheck/build and Worker typecheck/unit-test workflow passed in GitHub Actions run #40. The latest database migration and documentation updates will be included in the next CI run.
 - Deployment: **not deployed**.
 - Charges: **not authorized**.
 
@@ -36,7 +36,7 @@ This architecture is implemented as source/configuration only. No Cloudflare res
 
 ## Implemented API draft
 
-See [Worker API documentation](worker/README.md).
+See [Worker API documentation](worker/README.md) and [pre-test security review](SECURITY_REVIEW.md).
 
 - `GET /api/health` — non-sensitive readiness status.
 - `GET /api/me` — authenticated session check.
