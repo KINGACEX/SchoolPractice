@@ -5,11 +5,13 @@ A mobile-first private file portal for educational materials. This project lives
 ## Current status
 
 - Branch: `ace-file-portal`
-- Stage: initial project scaffold and architecture
-- Deployment: **not deployed**
-- Cloud services: **not provisioned**
-- Charges: **not authorized**
-- Authentication and upload API: **not yet configured**
+- Frontend: dashboard and authenticated-library UI implemented (not yet build-tested).
+- API: Cloudflare Worker source and D1 migration drafted (not yet typechecked or runtime-tested).
+- Authentication: Cloudflare Access JWT verification implemented in source; account/hostname configuration not provisioned.
+- Storage: private R2 binding specified; bucket not created or connected.
+- Database: D1 schema committed; database not created or connected.
+- Deployment: **not deployed**.
+- Charges: **not authorized**.
 
 ## Product requirements
 
@@ -21,15 +23,29 @@ A mobile-first private file portal for educational materials. This project lives
 - Keep uploaded content in private object storage; never commit uploads to Git.
 - Keep credentials and environment secrets out of source control.
 
-## Proposed architecture (not yet provisioned)
+## Proposed architecture
 
 - Frontend: React + TypeScript + Vite.
-- Hosting/API: Cloudflare Pages and Workers.
+- API: Cloudflare Workers.
+- Identity: Cloudflare Access JWT validation.
 - Metadata: Cloudflare D1.
 - File objects: private Cloudflare R2 bucket.
-- Identity: Cloudflare Access or another reviewed authentication provider.
 
-All services remain proposals until account availability, current free-tier limits, authentication design, and data handling have been verified. No paid plan or deployment is authorized.
+This architecture is implemented as source/configuration only. No Cloudflare resources have been provisioned. Confirm current account eligibility, service limits, privacy settings, and any billing implications before provisioning.
+
+## Implemented API draft
+
+See [Worker API documentation](worker/README.md).
+
+- `GET /api/health` — non-sensitive readiness status.
+- `GET /api/me` — authenticated session check.
+- `GET /api/files` — list files owned by the authenticated identity.
+- `POST /api/files` — upload a file (20 MiB maximum).
+- `GET /api/files/:id` — download an owned file.
+- `GET /api/files/:id?preview=1` — preview PDF/images.
+- `DELETE /api/files/:id` — delete an owned file.
+
+Supported formats in the current API draft: PDF, DOCX, DOC, TXT, PNG, JPG and JPEG. Folder management, malware scanning, rate limiting, account recovery and sharing links are not implemented.
 
 ## Security requirements
 
@@ -37,8 +53,8 @@ All services remain proposals until account availability, current free-tier limi
 2. Never trust a user ID, object key, MIME type, or file size supplied only by the browser.
 3. Validate extensions, declared MIME type, file signatures where practical, and maximum size on the server.
 4. Use opaque object keys; do not use the original filename as a storage path.
-5. Keep the bucket private. Use short-lived authorized download links or authenticated streaming.
-6. Apply upload rate limits and safe filename handling.
+5. Keep the bucket private. Use authenticated downloads; do not expose public object URLs.
+6. Add rate limits and quotas before enabling real users.
 7. Do not store passwords or session tokens in localStorage.
 8. Do not log file contents, credentials, access tokens, or signed URLs.
 9. Provide explicit delete behavior for both metadata and stored objects.
@@ -55,3 +71,4 @@ A portal link does not automatically attach a file to ChatGPT. The user may shar
 - Do not commit real learning files, personal documents, credentials, API keys, or service-account JSON.
 - Do not run deployment workflows.
 - Mark features as implemented only after tests verify them.
+- The Worker deployment script is present for future maintainers; it must not be run without separate approval.
