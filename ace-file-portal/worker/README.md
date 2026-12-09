@@ -48,8 +48,8 @@ No database or bucket has been created. The placeholder database ID in `wrangler
 - Objects use random UUID keys and the bucket is expected to remain private.
 - Downloads are streamed through the authenticated Worker; no public object URL is returned.
 - Responses are marked no-store; file responses use nosniff and a safe ASCII download filename.
-- Uploads are buffered up to 20 MiB in the Worker before writing to R2.
-- A basic rolling 24-hour per-account upload cap and storage quotas are implemented. Fine-grained IP rate limiting, malware scanning, account recovery, user-facing sign-in, folder support, and audit logging are not implemented yet.
+- Upload bodies are read through a bounded stream reader; the Worker stops reading once the configured maximum is exceeded, then buffers at most 20 MiB before writing to R2.
+- A basic rolling 24-hour per-account upload cap and storage quotas are implemented. Quota checks are best-effort under concurrent uploads. Fine-grained IP rate limiting, malware scanning, account recovery, user-facing sign-in, folder support, and audit logging are not implemented yet.
 - Quota checks are best-effort under simultaneous uploads; they are not a substitute for account-level billing controls.
 - Cloudflare Access must be configured to protect the hostname and restrict access to intended users before the API is usable.
 - Do not place tokens, secrets, private files, or account exports in this repository.
@@ -64,4 +64,4 @@ npm run typecheck
 npm test
 ```
 
-The validation tests cover filename sanitisation, extension handling, basic file signatures, and the hard upload-size cap. They do not replace end-to-end tests against real Cloudflare Access, D1, or R2 bindings.
+The Worker tests cover filename sanitisation, extension handling, common file signatures, the hard upload-size cap, and bounded request-body reading. They do not replace end-to-end tests against real Cloudflare Access, D1, or R2 bindings.
