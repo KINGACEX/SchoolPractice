@@ -35,7 +35,7 @@ When deploying behind Cloudflare Access, configure the Access application so the
 
 ## Required bindings and configuration
 
-- D1 binding `DB` with the schema in `migrations/0001_create_files.sql`.
+- D1 binding `DB` with migrations `0001_create_files.sql`, `0002_create_share_tokens.sql`, and `0003_one_active_share_per_file.sql` applied in order.
 - Private R2 bucket binding `FILES`.
 - `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` for Cloudflare Access JWT verification.
 
@@ -49,8 +49,7 @@ No database or bucket has been created. The placeholder database ID in `wrangler
 - Downloads are streamed through the authenticated Worker; no public object URL is returned.
 - Responses are marked no-store; file responses use nosniff and a safe ASCII download filename.
 - Upload bodies are read through a bounded stream reader; the Worker stops reading once the configured maximum is exceeded, then buffers at most 20 MiB before writing to R2.
-- A basic rolling 24-hour per-account upload cap and storage quotas are implemented. Quota checks are best-effort under concurrent uploads. Fine-grained IP rate limiting, malware scanning, account recovery, user-facing sign-in, folder support, and audit logging are not implemented yet.
-- Quota checks are best-effort under simultaneous uploads; they are not a substitute for account-level billing controls.
+- A basic rolling 24-hour per-account upload cap and storage quotas are implemented. Quota checks are best-effort under concurrent uploads; they are not a substitute for account-level billing controls. Fine-grained IP rate limiting, malware scanning, account recovery, user-facing sign-in, folder support, and audit logging are not implemented yet.
 - Cloudflare Access must be configured to protect the hostname and restrict access to intended users before the API is usable.
 - Do not place tokens, secrets, private files, or account exports in this repository.
 
