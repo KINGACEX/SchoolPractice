@@ -7,7 +7,7 @@
 - Cloudflare Access JWT verification checks issuer, signing keys, RS256 algorithm, configured audience, and a non-empty subject.
 - Authenticated file list, download, preview, delete, upload, and share-management queries are scoped to the verified subject.
 - Share downloads use high-entropy random bearer tokens; only SHA-256 token hashes are stored.
-- Share tokens expire after 24 hours; token rotation revokes the prior active token in the same D1 batch.
+- Share tokens expire after 24 hours; token rotation revokes the prior active token in the same D1 batch, and a partial unique D1 index enforces at most one active share token per file.
 - Uploads are constrained by an application hard maximum and a bounded stream reader; extension, declared MIME type, non-empty body, and common file signatures are checked.
 - Object keys are random UUIDs; original filenames are not used as R2 keys.
 - R2 objects are accessed through the Worker; no public bucket URLs are returned by the API.
@@ -22,6 +22,7 @@
 3. No audit trail, administrator recovery process, or documented data-retention/backup policy.
 4. No end-to-end tests against a real Cloudflare Access application, D1 database, or private R2 bucket.
 5. The Access application and exact /api/share/* bypass exception are not configured. Do not bypass Access for any other path.
+6. The new `0003_one_active_share_per_file.sql` migration must be applied before enabling sharing on a live database.
 6. The R2 bucket privacy, D1 database, Worker route, hostname, CORS policy, and Cloudflare account billing/usage controls have not been verified operationally.
 7. DOCX validation currently checks only a ZIP container signature; DOC checks only an OLE signature. Neither validates document structure.
 8. Quota checks are not atomic with object creation and may be exceeded by simultaneous uploads.
