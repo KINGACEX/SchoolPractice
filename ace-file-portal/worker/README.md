@@ -44,6 +44,7 @@ No database or bucket has been created. The placeholder database ID in `wrangler
 ## Security and known limitations
 
 - Every file query includes the verified identity's `sub` claim; callers cannot choose an owner ID.
+- State-changing POST/DELETE requests must carry a same-origin `Origin` header; cross-origin browser form submissions are rejected.
 - Objects use random UUID keys and the bucket is expected to remain private.
 - Downloads are streamed through the authenticated Worker; no public object URL is returned.
 - Responses are marked no-store; file responses use nosniff and a safe ASCII download filename.
