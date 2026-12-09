@@ -1,0 +1,52 @@
+name: ACE File Portal CI
+
+on:
+  push:
+    branches:
+      - ace-file-portal
+    paths:
+      - "ace-file-portal/**"
+      - ".github/workflows/ace-file-portal-ci.yml"
+  pull_request:
+    branches:
+      - ace-file-portal
+    paths:
+      - "ace-file-portal/**"
+      - ".github/workflows/ace-file-portal-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ace-file-portal-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend build and typecheck
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ace-file-portal
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+
+  worker:
+    name: Worker typecheck
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ace-file-portal/worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
