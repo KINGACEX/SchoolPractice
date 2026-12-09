@@ -14,6 +14,10 @@ interface Identity {
 }
 
 const DEFAULT_MAX_FILE_BYTES = 20 * 1024 * 1024;
+const USER_STORAGE_LIMIT = 250 * 1024 * 1024;
+const GLOBAL_STORAGE_LIMIT = 1024 * 1024 * 1024;
+const DAILY_UPLOAD_LIMIT = 30;
+const GLOBAL_FILE_LIMIT = 10000;
 const ALLOWED: Record<string, { mime: string; signature: "pdf" | "png" | "jpeg" | "zip" | "ole" | "text" }> = {
   pdf: { mime: "application/pdf", signature: "pdf" },
   docx: { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", signature: "zip" },
@@ -159,6 +163,24 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (bytes.length === 0) return json({ error: "Empty files cannot be uploaded." }, 400);
     if (bytes.length > limit) return json({ error: "File exceeds the 20 MiB upload limit." }, 413);
     if (!hasValidSignature(bytes, rule.signature)) return json({ error: "File content does not match the selected file type." }, 415);
+
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const userUsage = await env.DB.prepare(
+      "SELECT COALESCE(SUM(size_bytes), 0) AS total_bytes, COUNT(*) AS file_count, COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) AS daily_uploads FROM files WHERE owner_id = ?",
+    ).bind(since, identity.id).first<{ total_bytes: number; file_count: number; daily_uploads: number }>();
+    if ((userUsage?.daily_uploads ?? 0) >= DAILY_UPLOAD_LIMIT) {
+      return json({ error: "Daily upload limit reached. Try again later." }, 429);
+    }
+    if ((userUsage?.total_bytes ?? 0) + bytes.length > USER_STORAGE_LIMIT) {
+      return json({ error: "Your account storage limit has been reached." }, 413);
+    }
+
+    const globalUsage = await env.DB.prepare(
+      "SELECT COALESCE(SUM(size_bytes), 0) AS total_bytes, COUNT(*) AS file_count FROM files",
+    ).first<{ total_bytes: number; file_count: number }>();
+    if ((globalUsage?.total_bytes ?? 0) + bytes.length > GLOBAL_STORAGE_LIMIT || (globalUsage?.file_count ?? 0) >= GLOBAL_FILE_LIMIT) {
+      return json({ error: "Portal storage is temporarily full. Contact the administrator." }, 507);
+    }
 
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
