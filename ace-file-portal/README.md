@@ -10,7 +10,7 @@ A mobile-first private file portal for educational materials. This project lives
 - Authentication: Cloudflare Access JWT verification implemented in source; account/hostname configuration not provisioned.
 - Storage: private R2 binding specified; bucket not created or connected.
 - Database: D1 schema committed; database not created or connected.
-- CI: frontend typecheck/build and Worker typecheck/unit-test workflow passed in GitHub Actions run #40. The latest database migration and documentation updates will be included in the next CI run.
+- CI: frontend typecheck/build and Worker typecheck/unit-test workflow passed in GitHub Actions run #45 after the latest database migration and documentation updates. Worker validation: 12 unit tests passed.
 - Deployment: **not deployed**.
 - Charges: **not authorized**.
 
