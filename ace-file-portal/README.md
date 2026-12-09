@@ -6,11 +6,11 @@ A mobile-first private file portal for educational materials. This project lives
 
 - Branch: `ace-file-portal`
 - Frontend: dashboard and authenticated-library UI implemented (not yet build-tested).
-- API: Cloudflare Worker source and D1 migration drafted; validator unit tests added (not yet executed, typechecked, or runtime-tested).
+- API: Cloudflare Worker source, D1 migrations, upload-size streaming guard, atomic share-link rotation, and unit tests added (CI/build/typecheck results still require confirmation).
 - Authentication: Cloudflare Access JWT verification implemented in source; account/hostname configuration not provisioned.
 - Storage: private R2 binding specified; bucket not created or connected.
 - Database: D1 schema committed; database not created or connected.
-- CI: build/typecheck/test workflow added; no successful workflow run has been confirmed.
+- CI: frontend build/typecheck and Worker typecheck/test workflow added; successful results have not yet been confirmed.
 - Deployment: **not deployed**.
 - Charges: **not authorized**.
 
