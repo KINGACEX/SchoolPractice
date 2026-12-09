@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CloudUpload, Download, FileImage, FileText, FolderOpen, LockKeyhole, RefreshCw, Search, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
+import { CloudUpload, Download, FileImage, FileText, FolderOpen, LockKeyhole, RefreshCw, Search, ShieldCheck, Share2, Sparkles, Trash2, X, Copy } from "lucide-react";
 
 type PortalFile = { id: string; name: string; contentType: string; size: number; uploadedAt: string };
 type ApiError = { error?: string };
@@ -33,6 +33,9 @@ export default function App() {
   const [searchTerm, setSearchTerm] = useState("");
   const [uploadingName, setUploadingName] = useState("");
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [shareUrl, setShareUrl] = useState("");
+  const [shareFileId, setShareFileId] = useState<string | null>(null);
+  const [shareExpiresAt, setShareExpiresAt] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const loadFiles = useCallback(async (term = "") => {
@@ -111,6 +114,36 @@ export default function App() {
     } finally { setBusy(false); }
   }
 
+  async function createShare(file: PortalFile) {
+    setBusy(true); setMessage("");
+    try {
+      const response = await fetch("/api/files/" + file.id + "/share", { method: "POST", credentials: "same-origin" });
+      const data = await readJson<{ url: string; expiresAt: string }>(response);
+      setShareUrl(data.url); setShareFileId(file.id); setShareExpiresAt(data.expiresAt);
+      try {
+        await navigator.clipboard.writeText(data.url);
+        setMessage("Share link copied. Anyone with the link can download this file until it expires.");
+      } catch {
+        setMessage("Share link created. Copy it from the link panel below.");
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not create a share link.");
+    } finally { setBusy(false); }
+  }
+
+  async function revokeShare() {
+    if (!shareFileId) return;
+    setBusy(true); setMessage("");
+    try {
+      const response = await fetch("/api/files/" + shareFileId + "/share", { method: "DELETE", credentials: "same-origin" });
+      if (!response.ok && response.status !== 204) await readJson<ApiError>(response);
+      setShareUrl(""); setShareFileId(null); setShareExpiresAt(null);
+      setMessage("Share link revoked.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not revoke the share link.");
+    } finally { setBusy(false); }
+  }
+
   async function searchFiles(event: React.FormEvent) {
     event.preventDefault();
     const term = query.trim(); setSearchTerm(term); setBusy(true);
@@ -159,6 +192,7 @@ export default function App() {
           <div className="file-actions">
             {["application/pdf", "image/png", "image/jpeg"].includes(file.contentType) && <a href={"/api/files/" + file.id + "?preview=1"} target="_blank" rel="noreferrer" aria-label={"Preview " + file.name}>Preview</a>}
             <a href={"/api/files/" + file.id} aria-label={"Download " + file.name}><Download size={16} /></a>
+            <button type="button" onClick={() => void createShare(file)} disabled={busy} aria-label={"Create share link for " + file.name}><Share2 size={16} /></button>
             <button type="button" onClick={() => void deleteFile(file)} disabled={busy} aria-label={"Delete " + file.name}><Trash2 size={16} /></button>
           </div>
         </article>)}</div> : <div className="empty-state">
@@ -174,6 +208,11 @@ export default function App() {
           <button className="upload-button compact" type="button" disabled={busy} onClick={() => fileInput.current?.click()}><CloudUpload size={16} /> Upload file</button>
           <input ref={fileInput} className="visually-hidden" type="file" accept={ACCEPTED} onChange={uploadSelected} disabled={busy} />
         </div>}
+        {shareUrl && <section className="share-panel" aria-label="Share link">
+          <div><strong>Temporary share link created</strong><p>Anyone who has this link can download the file. It expires {shareExpiresAt ? new Date(shareExpiresAt).toLocaleString() : "after 24 hours"} unless you revoke it earlier.</p></div>
+          <div className="share-link-row"><input readOnly value={shareUrl} aria-label="Share URL" /><button type="button" onClick={() => void navigator.clipboard.writeText(shareUrl)} disabled={busy}><Copy size={15} /> Copy</button></div>
+          <button className="revoke-link" type="button" onClick={() => void revokeShare()} disabled={busy}>Revoke link</button>
+        </section>}
         {busy && uploadingName && <div className="upload-progress" role="status"><span>Uploading {uploadingName}: {uploadProgress}%</span><div className="progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="progress-fill" style={{ width: uploadProgress + "%" }} /></div></div>}
         {message && <p className={"feedback " + (message.includes("complete") || message.includes("deleted") ? "success" : "")} role="status">{message}</p>}
       </section>
