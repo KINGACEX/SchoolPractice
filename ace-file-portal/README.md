@@ -46,7 +46,7 @@ See [Worker API documentation](worker/README.md).
 - `GET /api/files/:id?preview=1` — preview PDF/images.
 - `DELETE /api/files/:id` — delete an owned file.
 
-Supported formats in the current API draft: PDF, DOCX, DOC, TXT, PNG, JPG and JPEG. Folder management, malware scanning, fine-grained IP rate limiting, account recovery and sharing links are not implemented.
+Supported formats in the current API draft: PDF, DOCX, DOC, TXT, PNG, JPG and JPEG. Folder management, malware scanning, fine-grained IP rate limiting, account recovery and audit logging are not implemented. Share links are time-limited bearer links and require a narrowly scoped Cloudflare Access path exception at deployment.
 
 ## Security requirements
 
