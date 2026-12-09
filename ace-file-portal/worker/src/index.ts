@@ -158,6 +158,9 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (url.pathname === "/api/health" && request.method === "GET") {
     return json({ status: "ok", authenticationConfigured: Boolean(env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD) });
   }
+  if (["POST", "DELETE"].includes(request.method) && request.headers.get("origin") !== url.origin) {
+    return json({ error: "Cross-origin state changes are not allowed." }, 403);
+  }
   if (!url.pathname.startsWith("/api/")) return json({ error: "Not found." }, 404);
 
   const identity = await authenticate(request, env);
