@@ -236,7 +236,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   const match = url.pathname.match(/^\/api\/files\/([0-9a-f-]{36})$/i);
   const selectedRoute = shareAction ?? match;
   if (!selectedRoute) return json({ error: "Not found." }, 404);
-  const fileId = selectedRoute[1];  const row = await env.DB.prepare(
+  const fileId = selectedRoute[1];
+  const row = await env.DB.prepare(
     "SELECT file_id, owner_id, r2_key, name, content_type, size_bytes, created_at FROM files WHERE file_id = ? AND owner_id = ?",
   ).bind(fileId, identity.id).first<{
     file_id: string; owner_id: string; r2_key: string; name: string;
