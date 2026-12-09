@@ -39,7 +39,7 @@ jobs:
       - run: npm run build
 
   worker:
-    name: Worker typecheck
+    name: Worker typecheck and unit tests
     runs-on: ubuntu-latest
     defaults:
       run:
