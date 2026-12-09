@@ -45,7 +45,7 @@ See [Worker API documentation](worker/README.md).
 - `GET /api/files/:id?preview=1` — preview PDF/images.
 - `DELETE /api/files/:id` — delete an owned file.
 
-Supported formats in the current API draft: PDF, DOCX, DOC, TXT, PNG, JPG and JPEG. Folder management, malware scanning, rate limiting, account recovery and sharing links are not implemented.
+Supported formats in the current API draft: PDF, DOCX, DOC, TXT, PNG, JPG and JPEG. Folder management, malware scanning, fine-grained IP rate limiting, account recovery and sharing links are not implemented.
 
 ## Security requirements
 
@@ -54,7 +54,7 @@ Supported formats in the current API draft: PDF, DOCX, DOC, TXT, PNG, JPG and JP
 3. Validate extensions, declared MIME type, file signatures where practical, and maximum size on the server.
 4. Use opaque object keys; do not use the original filename as a storage path.
 5. Keep the bucket private. Use authenticated downloads; do not expose public object URLs.
-6. Add rate limits and quotas before enabling real users.
+6. Keep the current account/global quotas in place and add fine-grained rate limiting before enabling additional users.
 7. Do not store passwords or session tokens in localStorage.
 8. Do not log file contents, credentials, access tokens, or signed URLs.
 9. Provide explicit delete behavior for both metadata and stored objects.
