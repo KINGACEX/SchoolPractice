@@ -42,3 +42,15 @@ No database or bucket has been created. The placeholder database ID in `wrangler
 - A basic rolling 24-hour per-account upload cap and storage quotas are implemented. Fine-grained IP rate limiting, malware scanning, account recovery, user-facing sign-in, folder support, and audit logging are not implemented yet.
 - Cloudflare Access must be configured to protect the hostname and restrict access to intended users before the API is usable.
 - Do not place tokens, secrets, private files, or account exports in this repository.
+
+## Local checks
+
+From this directory, install dependencies and run:
+
+```sh
+npm install
+npm run typecheck
+npm test
+```
+
+The validation tests cover filename sanitisation, extension handling, basic file signatures, and the hard upload-size cap. They do not replace end-to-end tests against real Cloudflare Access, D1, or R2 bindings.
