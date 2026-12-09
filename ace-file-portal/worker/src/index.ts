@@ -30,6 +30,15 @@ export const ALLOWED: Record<string, { mime: string; signature: "pdf" | "png" | 
 
 const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 
+async function hashShareToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function newShareToken(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -122,6 +131,30 @@ function fileDto(row: { file_id: string; name: string; content_type: string; siz
 
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  const publicShareMatch = url.pathname.match(/^\/api\/share\/([a-f0-9]{64})$/i);
+  if (publicShareMatch && request.method === "GET") {
+    const tokenHash = await hashShareToken(publicShareMatch[1]);
+    const shared = await env.DB.prepare(
+      "SELECT f.r2_key, f.name, f.content_type, f.size_bytes FROM share_tokens s JOIN files f ON f.file_id = s.file_id AND f.owner_id = s.owner_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?",
+    ).bind(tokenHash, new Date().toISOString()).first<{
+      r2_key: string; name: string; content_type: string; size_bytes: number;
+    }>();
+    if (!shared) return json({ error: "Share link is invalid, expired, or revoked." }, 404);
+    const object = await env.FILES.get(shared.r2_key);
+    if (!object) return json({ error: "Shared file is unavailable." }, 404);
+    const safeName = shared.name.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_");
+    return new Response(object.body, {
+      headers: {
+        "content-type": shared.content_type,
+        "content-length": String(shared.size_bytes),
+        "content-disposition": "attachment; filename=\"" + safeName + "\"",
+        "x-content-type-options": "nosniff",
+        "cache-control": "private, no-store",
+        "referrer-policy": "no-referrer",
+        "x-robots-tag": "noindex, nofollow",
+      },
+    });
+  }
   if (url.pathname === "/api/health" && request.method === "GET") {
     return json({ status: "ok", authenticationConfigured: Boolean(env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD) });
   }
@@ -196,16 +229,41 @@ async function route(request: Request, env: Env): Promise<Response> {
     return json({ file: { id, name, contentType: rule.mime, size: bytes.length, uploadedAt: createdAt } }, 201);
   }
 
+  const shareAction = url.pathname.match(/^\/api\/files\/([0-9a-f-]{36})\/share$/i);
   const match = url.pathname.match(/^\/api\/files\/([0-9a-f-]{36})$/i);
-  if (!match) return json({ error: "Not found." }, 404);
-  const fileId = match[1];
-  const row = await env.DB.prepare(
+  const selectedRoute = shareAction ?? match;
+  if (!selectedRoute) return json({ error: "Not found." }, 404);
+  const fileId = selectedRoute[1];  const row = await env.DB.prepare(
     "SELECT file_id, owner_id, r2_key, name, content_type, size_bytes, created_at FROM files WHERE file_id = ? AND owner_id = ?",
   ).bind(fileId, identity.id).first<{
     file_id: string; owner_id: string; r2_key: string; name: string;
     content_type: string; size_bytes: number; created_at: string;
   }>();
   if (!row) return json({ error: "File not found." }, 404);
+
+  if (shareAction) {
+    if (request.method === "POST") {
+      const now = new Date();
+      const createdAt = now.toISOString();
+      const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+      const token = newShareToken();
+      const tokenHash = await hashShareToken(token);
+      await env.DB.prepare(
+        "UPDATE share_tokens SET revoked_at = ? WHERE file_id = ? AND owner_id = ? AND revoked_at IS NULL",
+      ).bind(createdAt, fileId, identity.id).run();
+      await env.DB.prepare(
+        "INSERT INTO share_tokens (token_hash, file_id, owner_id, created_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)",
+      ).bind(tokenHash, fileId, identity.id, createdAt, expiresAt).run();
+      return json({ url: new URL("/api/share/" + token, request.url).toString(), expiresAt }, 201);
+    }
+    if (request.method === "DELETE") {
+      await env.DB.prepare(
+        "UPDATE share_tokens SET revoked_at = ? WHERE file_id = ? AND owner_id = ? AND revoked_at IS NULL",
+      ).bind(new Date().toISOString(), fileId, identity.id).run();
+      return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+    }
+    return json({ error: "Method not allowed." }, 405);
+  }
 
   if (request.method === "GET") {
     const object = await env.FILES.get(row.r2_key);
