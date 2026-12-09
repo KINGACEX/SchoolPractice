@@ -131,6 +131,15 @@ export default function App() {
     } finally { setBusy(false); }
   }
 
+  async function copyShareLink() {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setMessage("Share link copied.");
+    } catch {
+      setMessage("Clipboard access is unavailable. Select the link and copy it manually.");
+    }
+  }
+
   async function revokeShare() {
     if (!shareFileId) return;
     setBusy(true); setMessage("");
@@ -210,7 +219,7 @@ export default function App() {
         </div>}
         {shareUrl && <section className="share-panel" aria-label="Share link">
           <div><strong>Temporary share link created</strong><p>Anyone who has this link can download the file. It expires {shareExpiresAt ? new Date(shareExpiresAt).toLocaleString() : "after 24 hours"} unless you revoke it earlier.</p></div>
-          <div className="share-link-row"><input readOnly value={shareUrl} aria-label="Share URL" /><button type="button" onClick={() => void navigator.clipboard.writeText(shareUrl)} disabled={busy}><Copy size={15} /> Copy</button></div>
+          <div className="share-link-row"><input readOnly value={shareUrl} aria-label="Share URL" /><button type="button" onClick={() => void copyShareLink()} disabled={busy}><Copy size={15} /> Copy</button></div>
           <button className="revoke-link" type="button" onClick={() => void revokeShare()} disabled={busy}>Revoke link</button>
         </section>}
         {busy && uploadingName && <div className="upload-progress" role="status"><span>Uploading {uploadingName}: {uploadProgress}%</span><div className="progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="progress-fill" style={{ width: uploadProgress + "%" }} /></div></div>}
