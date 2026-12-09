@@ -18,7 +18,7 @@ const USER_STORAGE_LIMIT = 250 * 1024 * 1024;
 const GLOBAL_STORAGE_LIMIT = 1024 * 1024 * 1024;
 const DAILY_UPLOAD_LIMIT = 30;
 const GLOBAL_FILE_LIMIT = 10000;
-const ALLOWED: Record<string, { mime: string; signature: "pdf" | "png" | "jpeg" | "zip" | "ole" | "text" }> = {
+export const ALLOWED: Record<string, { mime: string; signature: "pdf" | "png" | "jpeg" | "zip" | "ole" | "text" }> = {
   pdf: { mime: "application/pdf", signature: "pdf" },
   docx: { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", signature: "zip" },
   doc: { mime: "application/msword", signature: "ole" },
@@ -76,7 +76,7 @@ function isResponse(value: Identity | Response): value is Response {
   return value instanceof Response;
 }
 
-function cleanFilename(raw: string | null): string | null {
+export function cleanFilename(raw: string | null): string | null {
   if (!raw) return null;
   let decoded = raw;
   try { decoded = decodeURIComponent(raw); } catch { /* keep original header value */ }
@@ -86,12 +86,12 @@ function cleanFilename(raw: string | null): string | null {
   return safe;
 }
 
-function extensionOf(name: string): string {
+export function extensionOf(name: string): string {
   const dot = name.lastIndexOf(".");
   return dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
 }
 
-function hasValidSignature(bytes: Uint8Array, kind: string): boolean {
+export function hasValidSignature(bytes: Uint8Array, kind: string): boolean {
   const starts = (...values: number[]) => values.every((value, index) => bytes[index] === value);
   switch (kind) {
     case "pdf": return new TextDecoder().decode(bytes.slice(0, 5)) === "%PDF-";
@@ -104,7 +104,7 @@ function hasValidSignature(bytes: Uint8Array, kind: string): boolean {
   }
 }
 
-function maxFileBytes(env: Env): number {
+export function maxFileBytes(env: Env): number {
   const configured = Number(env.MAX_FILE_BYTES);
   if (!Number.isSafeInteger(configured) || configured <= 0) return DEFAULT_MAX_FILE_BYTES;
   return Math.min(configured, DEFAULT_MAX_FILE_BYTES);
