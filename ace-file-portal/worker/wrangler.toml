@@ -1,0 +1,21 @@
+name = "ace-file-portal-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-09"
+workers_dev = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ace-file-portal"
+database_id = "REPLACE_AFTER_APPROVED_DATABASE_CREATION"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "ace-file-portal-private"
+
+[vars]
+# Set these only after configuring Cloudflare Access for the deployed hostname.
+# Example: ACCESS_TEAM_DOMAIN = "your-team.cloudflareaccess.com"
+ACCESS_TEAM_DOMAIN = ""
+ACCESS_AUD = ""
+MAX_FILE_BYTES = "20971520"
