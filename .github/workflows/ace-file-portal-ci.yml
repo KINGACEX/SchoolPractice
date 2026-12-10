@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ace-file-portal-ci-${{ github.ref }}
+  group: ace-file-portal-ci-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
