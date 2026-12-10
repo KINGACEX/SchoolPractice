@@ -1,16 +1,13 @@
 name: ACE File Portal CI
-# CI only: build, typecheck, and test; no deployment or resource-provisioning steps.
-
+# CI only: validates the static Google Drive frontend. No deployment or cloud provisioning.
 on:
   push:
-    branches:
-      - ace-file-portal
+    branches: [ace-file-portal]
     paths:
       - "ace-file-portal/**"
       - ".github/workflows/ace-file-portal-ci.yml"
   pull_request:
-    branches:
-      - ace-file-portal
+    branches: [ace-file-portal]
     paths:
       - "ace-file-portal/**"
       - ".github/workflows/ace-file-portal-ci.yml"
@@ -24,7 +21,7 @@ concurrency:
 
 jobs:
   frontend:
-    name: Frontend build and typecheck
+    name: Frontend typecheck and production build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -37,18 +34,3 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run build
-
-  worker:
-    name: Worker typecheck and unit tests
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ace-file-portal/worker
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install --no-audit --no-fund
-      - run: npm run typecheck
-      - run: npm test
