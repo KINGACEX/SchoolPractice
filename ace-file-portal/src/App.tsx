@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CloudUpload, Download, FileImage, FileText, FolderOpen, LockKeyhole, RefreshCw, Search, ShieldCheck, Share2, Sparkles, Trash2, X, Copy } from "lucide-react";
+import { CloudUpload, Download, FileImage, FileText, FolderOpen, LockKeyhole, RefreshCw, Search, ShieldCheck, Trash2, X, LogOut, HardDrive } from "lucide-react";
 
-type PortalFile = { id: string; name: string; contentType: string; size: number; uploadedAt: string };
-type ApiError = { error?: string };
+type PortalFile = { id: string; name: string; mimeType: string; size: number; createdTime: string };
+type GoogleTokenClient = { requestAccessToken: (options?: { prompt?: string }) => void };
+type GoogleIdentity = { accounts: { oauth2: { initTokenClient: (options: { client_id: string; scope: string; callback: (response: { access_token?: string; expires_in?: number; error?: string }) => void; error_callback?: (error: { type?: string; message?: string }) => void }) => GoogleTokenClient; revoke: (token: string, callback?: () => void) => void } } };
+declare global { interface Window { google?: GoogleIdentity } }
+
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const ACCEPTED = ".pdf,.docx,.doc,.txt,.png,.jpg,.jpeg";
+const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+const FOLDER_NAME = "ACE File Portal";
 
-async function readJson<T>(response: Response): Promise<T> {
-  const body = await response.json().catch(() => ({})) as T & ApiError;
-  if (!response.ok) throw new Error(body.error || "Request failed (" + response.status + ").");
-  return body;
-}
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return bytes + " B";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
@@ -19,220 +20,215 @@ function formatBytes(bytes: number): string {
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(value));
 }
-function FileGlyph({ contentType }: { contentType: string }) {
-  return contentType.startsWith("image/") ? <FileImage size={19} /> : <FileText size={19} />;
+function FileGlyph({ mimeType }: { mimeType: string }) {
+  return mimeType.startsWith("image/") ? <FileImage size={19} /> : <FileText size={19} />;
+}
+function driveHeaders(token: string): HeadersInit {
+  return { Authorization: "Bearer " + token };
+}
+async function driveJson<T>(response: Response): Promise<T> {
+  const body = await response.json().catch(() => ({})) as { error?: { message?: string } };
+  if (!response.ok) throw new Error(body.error?.message || "Google Drive request failed (" + response.status + ").");
+  return body as T;
+}
+async function getOrCreateFolder(token: string): Promise<string> {
+  const query = encodeURIComponent("name = '" + FOLDER_NAME + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false");
+  const search = await driveJson<{ files?: Array<{ id: string }> }>(await fetch("https://www.googleapis.com/drive/v3/files?q=" + query + "&fields=files(id)&pageSize=10", { headers: driveHeaders(token) }));
+  if (search.files?.[0]?.id) return search.files[0].id;
+  const created = await driveJson<{ id: string }>(await fetch("https://www.googleapis.com/drive/v3/files?fields=id", {
+    method: "POST", headers: { ...driveHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ name: FOLDER_NAME, mimeType: "application/vnd.google-apps.folder" })
+  }));
+  return created.id;
+}
+async function listDriveFiles(token: string, folderId: string): Promise<PortalFile[]> {
+  const query = encodeURIComponent("'" + folderId + "' in parents and trashed = false");
+  const data = await driveJson<{ files?: PortalFile[] }>(await fetch("https://www.googleapis.com/drive/v3/files?q=" + query + "&orderBy=createdTime desc&pageSize=100&fields=files(id,name,mimeType,size,createdTime)", { headers: driveHeaders(token) }));
+  return data.files ?? [];
+}
+async function uploadDriveFile(token: string, folderId: string, file: File): Promise<void> {
+  const metadata = { name: file.name, mimeType: file.type || "application/octet-stream", parents: [folderId] };
+  const boundary = "ace_portal_" + crypto.randomUUID().replaceAll("-", "");
+  const body = new Blob([
+    "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n",
+    JSON.stringify(metadata) + "\r\n--" + boundary + "\r\nContent-Type: " + metadata.mimeType + "\r\n\r\n",
+    file,
+    "\r\n--" + boundary + "--"
+  ]);
+  const response = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", {
+    method: "POST",
+    headers: { ...driveHeaders(token), "Content-Type": "multipart/related; boundary=" + boundary },
+    body
+  });
+  await driveJson<{ id: string }>(response);
+}
+async function downloadDriveFile(token: string, file: PortalFile): Promise<void> {
+  const response = await fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(file.id) + "?alt=media", { headers: driveHeaders(token) });
+  if (!response.ok) await driveJson(response);
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url; anchor.download = file.name; document.body.appendChild(anchor); anchor.click(); anchor.remove();
+  URL.revokeObjectURL(url);
+}
+async function deleteDriveFile(token: string, fileId: string): Promise<void> {
+  const response = await fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId), { method: "DELETE", headers: driveHeaders(token) });
+  if (!response.ok && response.status !== 204) await driveJson(response);
 }
 
 export default function App() {
   const [files, setFiles] = useState<PortalFile[]>([]);
-  const [email, setEmail] = useState<string | null>(null);
-  const [authState, setAuthState] = useState<"checking" | "ready" | "signed-out" | "unconfigured" | "error">("checking");
+  const [authState, setAuthState] = useState<"checking" | "signed-out" | "ready" | "unconfigured" | "error">("checking");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
-  const [searchTerm, setSearchTerm] = useState("");
   const [uploadingName, setUploadingName] = useState("");
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [shareUrl, setShareUrl] = useState("");
-  const [shareFileId, setShareFileId] = useState<string | null>(null);
-  const [shareExpiresAt, setShareExpiresAt] = useState<string | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [folderId, setFolderId] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
+  const tokenClient = useRef<GoogleTokenClient | null>(null);
+  const pendingToken = useRef<((value: string) => void) | null>(null);
 
-  const loadFiles = useCallback(async (term = "") => {
-    const params = term ? "?q=" + encodeURIComponent(term) : "";
-    const response = await fetch("/api/files" + params, { credentials: "same-origin" });
-    const data = await readJson<{ files: PortalFile[] }>(response);
-    setFiles(data.files);
+  useEffect(() => {
+    if (!CLIENT_ID) { setAuthState("unconfigured"); return; }
+    if (!window.google?.accounts?.oauth2) { setAuthState("error"); setMessage("Google sign-in could not load. Check your connection and reload."); return; }
+    tokenClient.current = window.google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID, scope: DRIVE_SCOPE,
+      callback: response => {
+        if (response.error || !response.access_token) {
+          pendingToken.current = null;
+          setBusy(false);
+          setAuthState("signed-out");
+          setMessage(response.error || "Google authorization was not completed.");
+          return;
+        }
+        setToken(response.access_token);
+        pendingToken.current?.(response.access_token);
+        pendingToken.current = null;
+      },
+      error_callback: error => { setBusy(false); setAuthState("signed-out"); setMessage(error.message || "Google sign-in was cancelled."); }
+    });
+    setAuthState("signed-out");
   }, []);
 
-  const initialise = useCallback(async () => {
-    setAuthState("checking");
-    try {
-      const response = await fetch("/api/me", { credentials: "same-origin" });
-      if (response.status === 401) { setAuthState("signed-out"); return; }
-      if (response.status === 503) { setAuthState("unconfigured"); return; }
-      const data = await readJson<{ authenticated: boolean; email: string | null }>(response);
-      setEmail(data.email);
-      await loadFiles();
-      setAuthState("ready");
-      setMessage("");
-    } catch (error) {
-      setAuthState("error");
-      setMessage(error instanceof Error ? error.message : "Could not connect to the portal API.");
-    }
-  }, [loadFiles]);
+  const loadFiles = useCallback(async (activeToken: string, activeFolder: string) => {
+    const items = await listDriveFiles(activeToken, activeFolder);
+    setFiles(items);
+  }, []);
 
-  useEffect(() => { void initialise(); }, [initialise]);
-  const totalBytes = useMemo(() => files.reduce((sum, file) => sum + file.size, 0), [files]);
-  const isReady = authState === "ready";
+  async function signIn() {
+    if (!tokenClient.current) { setMessage("Google sign-in is not configured yet."); return; }
+    setBusy(true); setMessage("");
+    try {
+      const activeToken = await new Promise<string>((resolve, reject) => {
+        pendingToken.current = resolve;
+        try { tokenClient.current?.requestAccessToken({ prompt: "consent" }); }
+        catch (error) { reject(error); }
+        window.setTimeout(() => {
+          if (pendingToken.current) { pendingToken.current = null; reject(new Error("Google sign-in timed out. Please retry.")); }
+        }, 60000);
+      });
+      const folder = await getOrCreateFolder(activeToken);
+      setFolderId(folder);
+      await loadFiles(activeToken, folder);
+      setAuthState("ready");
+      setMessage("Connected to your Google Drive. Files stay in your Drive account.");
+    } catch (error) {
+      setAuthState("signed-out");
+      setMessage(error instanceof Error ? error.message : "Could not connect to Google Drive.");
+    } finally { setBusy(false); }
+  }
+
+  function signOut() {
+    if (token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token);
+    setToken(null); setFolderId(null); setFiles([]); setAuthState("signed-out"); setMessage("Disconnected. Your files remain in Google Drive.");
+  }
 
   async function uploadSelected(event: React.ChangeEvent<HTMLInputElement>) {
-    const selected = Array.from(event.target.files ?? []);
-    event.target.value = "";
-    if (!selected.length) return;
-    if (selected.length > 1) { setMessage("Upload one file at a time for now."); return; }
+    const selected = Array.from(event.target.files ?? []); event.target.value = "";
+    if (!selected.length || !token || !folderId) return;
+    if (selected.length > 1) { setMessage("Upload one file at a time."); return; }
     const file = selected[0];
-    if (file.size > MAX_FILE_BYTES) { setMessage("This file exceeds the 20 MiB limit."); return; }
+    if (file.size > MAX_FILE_BYTES) { setMessage("This file exceeds the 20 MiB app limit."); return; }
     if (file.size === 0) { setMessage("Empty files cannot be uploaded."); return; }
-    setBusy(true); setUploadingName(file.name); setMessage("");
+    setBusy(true); setUploadingName(file.name); setProgress(10); setMessage("");
     try {
-      await new Promise<void>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open("POST", "/api/files");
-        xhr.withCredentials = true;
-        xhr.setRequestHeader("content-type", file.type || "application/octet-stream");
-        xhr.setRequestHeader("x-file-name", encodeURIComponent(file.name));
-        xhr.upload.onprogress = event => {
-          if (event.lengthComputable) setUploadProgress(Math.round((event.loaded / event.total) * 100));
-        };
-        xhr.onload = () => {
-          let result: ApiError = {};
-          try { result = JSON.parse(xhr.responseText) as ApiError; } catch { /* non-JSON response */ }
-          if (xhr.status >= 200 && xhr.status < 300) resolve();
-          else reject(new Error(result.error || "Upload failed (" + xhr.status + ")."));
-        };
-        xhr.onerror = () => reject(new Error("Network error during upload."));
-        xhr.send(file);
-      });
-      await loadFiles(searchTerm);
-      setMessage("Upload complete.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Upload failed. Please retry.");
-    } finally { setBusy(false); setUploadingName(""); setUploadProgress(0); }
+      await uploadDriveFile(token, folderId, file);
+      setProgress(100); await loadFiles(token, folderId); setMessage("Upload complete. The file is stored in your Google Drive.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Upload failed. Your original file remains on this device."); }
+    finally { setBusy(false); setUploadingName(""); setProgress(0); }
   }
 
-  async function deleteFile(file: PortalFile) {
-    if (!window.confirm("Delete “" + file.name + "” permanently?")) return;
+  async function downloadFile(file: PortalFile) {
+    if (!token) return;
     setBusy(true); setMessage("");
-    try {
-      const response = await fetch("/api/files/" + file.id, { method: "DELETE", credentials: "same-origin" });
-      if (!response.ok && response.status !== 204) await readJson<ApiError>(response);
-      setFiles(current => current.filter(item => item.id !== file.id));
-      if (shareFileId === file.id) { setShareUrl(""); setShareFileId(null); setShareExpiresAt(null); }
-      setMessage("File deleted.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not delete this file.");
-    } finally { setBusy(false); }
-  }
-
-  async function createShare(file: PortalFile) {
-    setBusy(true); setMessage("");
-    try {
-      const response = await fetch("/api/files/" + file.id + "/share", { method: "POST", credentials: "same-origin" });
-      const data = await readJson<{ url: string; expiresAt: string }>(response);
-      setShareUrl(data.url); setShareFileId(file.id); setShareExpiresAt(data.expiresAt);
-      try {
-        await navigator.clipboard.writeText(data.url);
-        setMessage("Share link copied. Anyone with the link can download this file until it expires.");
-      } catch {
-        setMessage("Share link created. Copy it from the link panel below.");
-      }
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not create a share link.");
-    } finally { setBusy(false); }
-  }
-
-  async function copyShareLink() {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setMessage("Share link copied.");
-    } catch {
-      setMessage("Clipboard access is unavailable. Select the link and copy it manually.");
-    }
-  }
-
-  async function revokeShare() {
-    if (!shareFileId) return;
-    setBusy(true); setMessage("");
-    try {
-      const response = await fetch("/api/files/" + shareFileId + "/share", { method: "DELETE", credentials: "same-origin" });
-      if (!response.ok && response.status !== 204) await readJson<ApiError>(response);
-      setShareUrl(""); setShareFileId(null); setShareExpiresAt(null);
-      setMessage("Share link revoked.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not revoke the share link.");
-    } finally { setBusy(false); }
-  }
-
-  async function searchFiles(event: React.FormEvent) {
-    event.preventDefault();
-    const term = query.trim(); setSearchTerm(term); setBusy(true);
-    try { await loadFiles(term); setMessage(""); }
-    catch (error) { setMessage(error instanceof Error ? error.message : "Search failed."); }
+    try { await downloadDriveFile(token, file); setMessage("Download started. You can now attach the file in ChatGPT when uploads are available."); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "Download failed."); }
     finally { setBusy(false); }
   }
 
-  return (
-    <main className="shell">
-      <header className="topbar">
-        <a className="brand" href="/" aria-label="ACE File Portal home"><span className="brand-mark">A</span><span>ACE <b>FILE PORTAL</b></span></a>
-        <div className="header-actions"><span className="private-pill"><LockKeyhole size={14} /> {isReady ? "Private workspace" : "Private access"}</span>{isReady && <a className="signout-link" href="/cdn-cgi/access/logout">Sign out</a>}</div>
-      </header>
+  async function removeFile(file: PortalFile) {
+    if (!token || !window.confirm("Permanently delete “" + file.name + "” from your Google Drive?")) return;
+    setBusy(true); setMessage("");
+    try { await deleteDriveFile(token, file.id); setFiles(current => current.filter(item => item.id !== file.id)); setMessage("File deleted from your Google Drive."); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "Could not delete this file."); }
+    finally { setBusy(false); }
+  }
 
-      <section className="hero">
-        <div className="eyebrow"><Sparkles size={14} /> YOUR LEARNING LIBRARY</div>
-        <h1>Every resource.<br /><span>One organised place.</span></h1>
-        <p className="intro">A dedicated space for your notes, worksheets, past questions and study materials.</p>
-      </section>
+  const filteredFiles = useMemo(() => files.filter(file => file.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())), [files, query]);
+  const totalBytes = useMemo(() => files.reduce((sum, file) => sum + Number(file.size || 0), 0), [files]);
+  const ready = authState === "ready";
 
-      {authState !== "ready" && <section className="notice" role="status">
-        <div className="notice-icon"><ShieldCheck size={20} /></div><div>
-          <strong>{authState === "checking" ? "Checking secure access…" : authState === "signed-out" ? "Sign-in required" : authState === "unconfigured" ? "Secure services are not configured" : "Portal connection unavailable"}</strong>
-          <p>{authState === "checking" ? "Verifying your session before loading your private library." : authState === "signed-out" ? "Sign in through the Cloudflare Access login page, then return to this portal." : authState === "unconfigured" ? "The API is waiting for approved Cloudflare Access, D1 and private R2 configuration. Uploads remain unavailable." : (message || "The portal could not verify access.")}</p>
-          {authState === "error" && <button className="inline-action" onClick={() => void initialise()}><RefreshCw size={14} /> Retry</button>}
-        </div>
-      </section>}
+  return <main className="shell">
+    <header className="topbar">
+      <a className="brand" href="./" aria-label="ACE File Portal home"><span className="brand-mark">A</span><span>ACE <b>FILE PORTAL</b></span></a>
+      <div className="header-actions"><span className="private-pill"><LockKeyhole size={14} /> {ready ? "Private Drive" : "Personal workspace"}</span>{ready && <button className="signout-link" type="button" onClick={signOut}><LogOut size={14} /> Disconnect</button>}</div>
+    </header>
+    <section className="hero">
+      <div className="eyebrow"><HardDrive size={14} /> PERSONAL ATTACHMENT LIBRARY</div>
+      <h1>Your files.<br /><span>Ready when you need them.</span></h1>
+      <p className="intro">Keep your own attachments in Google Drive. Download them to your phone whenever you are ready to add them to ChatGPT.</p>
+    </section>
 
-      {isReady && <section className="notice signed-in"><div className="notice-icon"><ShieldCheck size={20} /></div><div>
-        <strong>Private session verified</strong><p>{email ? "Signed in as " + email + ". Your files are scoped to this account." : "Your authenticated session is active. File access is restricted to this account."}</p>
-      </div></section>}
+    {authState !== "ready" && <section className="notice" role="status">
+      <div className="notice-icon"><ShieldCheck size={20} /></div><div>
+        <strong>{authState === "checking" ? "Preparing secure access…" : authState === "signed-out" ? "Connect your Google Drive" : authState === "unconfigured" ? "Google sign-in needs setup" : "Google sign-in unavailable"}</strong>
+        <p>{authState === "checking" ? "Loading the private Drive connection." : authState === "signed-out" ? "Only the files this app creates or manages are accessible. Your Drive files are not made public." : authState === "unconfigured" ? "The app is built, but its Google OAuth Client ID has not been configured. No files are uploaded until you connect your account." : message}</p>
+        {authState === "signed-out" && <button className="inline-action connect-button" type="button" onClick={() => void signIn()} disabled={busy}><HardDrive size={15} /> {busy ? "Connecting…" : "Connect Google Drive"}</button>}
+      </div>
+    </section>}
 
-      <section className="workspace">
-        <div className="section-heading"><div><h2>Your files</h2><p>{isReady ? files.length + " files · " + formatBytes(totalBytes) + " stored" : "Your private files will appear here after secure sign-in."}</p></div><span className="count">{isReady ? files.length + " FILES" : "PRIVATE"}</span></div>
-        <div className="toolbar">
-          <form className="search" onSubmit={searchFiles}><Search size={17} /><input type="search" placeholder="Search your library" value={query} onChange={event => setQuery(event.target.value)} disabled={!isReady || busy} aria-label="Search your library" />
-            {query && <button className="clear-search" type="button" onClick={() => { setQuery(""); setSearchTerm(""); void loadFiles(); }} aria-label="Clear search"><X size={15} /></button>}
-          </form>
-          <button className="folder-button" type="button" disabled title="Folder organisation is planned"><FolderOpen size={16} /> Folders</button>
-        </div>
+    {ready && <section className="notice signed-in"><div className="notice-icon"><ShieldCheck size={20} /></div><div><strong>Google Drive connected</strong><p>Your portal files are stored in a dedicated “ACE File Portal” folder in your Drive and count toward your Drive storage.</p></div></section>}
 
-        {isReady && files.length > 0 ? <div className="file-list">{files.map(file => <article className="file-row" key={file.id}>
-          <div className="file-glyph"><FileGlyph contentType={file.contentType} /></div>
-          <div className="file-info"><strong title={file.name}>{file.name}</strong><span>{formatBytes(file.size)} <i>·</i> {formatDate(file.uploadedAt)}</span></div>
-          <div className="file-actions">
-            {["application/pdf", "image/png", "image/jpeg"].includes(file.contentType) && <a href={"/api/files/" + file.id + "?preview=1"} target="_blank" rel="noreferrer" aria-label={"Preview " + file.name}>Preview</a>}
-            <a href={"/api/files/" + file.id} aria-label={"Download " + file.name}><Download size={16} /></a>
-            <button type="button" onClick={() => void createShare(file)} disabled={busy} aria-label={"Create share link for " + file.name}><Share2 size={16} /></button>
-            <button type="button" onClick={() => void deleteFile(file)} disabled={busy} aria-label={"Delete " + file.name}><Trash2 size={16} /></button>
-          </div>
-        </article>)}</div> : <div className="empty-state">
-          <div className="upload-art"><CloudUpload size={34} strokeWidth={1.5} /></div>
-          <h3>{isReady ? "Your library is empty" : "Your library is ready"}</h3>
-          <p>{isReady ? "Upload your first set of notes, worksheets or past questions." : "Secure access is checked before files are shown. No file data is stored in this browser."}</p>
-          <button className="upload-button" type="button" disabled={!isReady || busy} onClick={() => fileInput.current?.click()}><CloudUpload size={17} /> Upload a file</button>
-          <input ref={fileInput} className="visually-hidden" type="file" accept={ACCEPTED} onChange={uploadSelected} disabled={!isReady || busy} />
-          <span className="format-note">PDF, DOCX, DOC, TXT, PNG, JPG and JPEG · Maximum 20 MiB per file</span>
-        </div>}
+    <section className="workspace">
+      <div className="section-heading"><div><h2>Your files</h2><p>{ready ? files.length + " files · " + formatBytes(totalBytes) + " in your Drive" : "Connect Google Drive to load your personal files."}</p></div><span className="count">{ready ? files.length + " FILES" : "PRIVATE"}</span></div>
+      <div className="toolbar">
+        <form className="search" onSubmit={event => event.preventDefault()}><Search size={17} /><input type="search" placeholder="Search your library" value={query} onChange={event => setQuery(event.target.value)} disabled={!ready} aria-label="Search your library" />{query && <button className="clear-search" type="button" onClick={() => setQuery("")} aria-label="Clear search"><X size={15} /></button>}</form>
+        <button className="folder-button" type="button" disabled title="Files are grouped in your Google Drive folder"><FolderOpen size={16} /> Folder</button>
+      </div>
+      {ready && filteredFiles.length > 0 ? <div className="file-list">{filteredFiles.map(file => <article className="file-row" key={file.id}>
+        <div className="file-glyph"><FileGlyph mimeType={file.mimeType || ""} /></div>
+        <div className="file-info"><strong title={file.name}>{file.name}</strong><span>{formatBytes(Number(file.size || 0))} <i>·</i> {file.createdTime ? formatDate(file.createdTime) : "Date unavailable"}</span></div>
+        <div className="file-actions"><button type="button" onClick={() => void downloadFile(file)} disabled={busy} aria-label={"Download " + file.name}><Download size={16} /></button><button type="button" onClick={() => void removeFile(file)} disabled={busy} aria-label={"Delete " + file.name}><Trash2 size={16} /></button></div>
+      </article>)}</div> : <div className="empty-state">
+        <div className="upload-art"><CloudUpload size={34} strokeWidth={1.5} /></div>
+        <h3>{ready ? (query ? "No matching files" : "Your library is empty") : "Your library is waiting"}</h3>
+        <p>{ready ? (query ? "Try another filename." : "Upload a document or image. It will be stored in your own Google Drive.") : "Connect your Google Drive to start storing and retrieving your attachments."}</p>
+        <button className="upload-button" type="button" disabled={!ready || busy} onClick={() => fileInput.current?.click()}><CloudUpload size={17} /> Upload a file</button>
+        <input ref={fileInput} className="visually-hidden" type="file" accept={ACCEPTED} onChange={uploadSelected} disabled={!ready || busy} />
+        <span className="format-note">PDF, DOCX, DOC, TXT, PNG, JPG and JPEG · Maximum 20 MiB per file</span>
+      </div>}
+      {ready && filteredFiles.length > 0 && <div className="list-footer"><span>{busy ? uploadingName ? "Uploading " + uploadingName + "…" : "Working…" : "Stored in your Google Drive"}</span><button className="upload-button compact" type="button" disabled={busy} onClick={() => fileInput.current?.click()}><CloudUpload size={16} /> Upload file</button><input ref={fileInput} className="visually-hidden" type="file" accept={ACCEPTED} onChange={uploadSelected} disabled={busy} /></div>}
+      {busy && uploadingName && <div className="upload-progress" role="status"><span>Uploading {uploadingName}: {progress}%</span><div className="progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><div className="progress-fill" style={{ width: progress + "%" }} /></div></div>}
+      {message && <p className={"feedback " + (message.includes("complete") || message.includes("deleted") ? "success" : "")} role="status">{message}</p>}
+    </section>
 
-        {isReady && files.length > 0 && <div className="list-footer">{busy && <span>{uploadingName ? "Uploading " + uploadingName + "…" : "Working…"}</span>}
-          <button className="upload-button compact" type="button" disabled={busy} onClick={() => fileInput.current?.click()}><CloudUpload size={16} /> Upload file</button>
-          <input ref={fileInput} className="visually-hidden" type="file" accept={ACCEPTED} onChange={uploadSelected} disabled={busy} />
-        </div>}
-        {shareUrl && <section className="share-panel" aria-label="Share link">
-          <div><strong>Temporary share link created</strong><p>Anyone who has this link can download the file. It expires {shareExpiresAt ? new Date(shareExpiresAt).toLocaleString() : "after 24 hours"} unless you revoke it earlier.</p></div>
-          <div className="share-link-row"><input readOnly value={shareUrl} aria-label="Share URL" /><button type="button" onClick={() => void copyShareLink()} disabled={busy}><Copy size={15} /> Copy</button></div>
-          <button className="revoke-link" type="button" onClick={() => void revokeShare()} disabled={busy}>Revoke link</button>
-        </section>}
-        {busy && uploadingName && <div className="upload-progress" role="status"><span>Uploading {uploadingName}: {uploadProgress}%</span><div className="progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="progress-fill" style={{ width: uploadProgress + "%" }} /></div></div>}
-        {message && <p className={"feedback " + (message.includes("complete") || message.includes("deleted") ? "success" : "")} role="status">{message}</p>}
-      </section>
-
-      <section className="feature-row">
-        <article><LockKeyhole size={18} /><div><b>Private by default</b><span>Account-scoped access</span></div></article>
-        <article><FileText size={18} /><div><b>Study-ready formats</b><span>Documents and images</span></div></article>
-        <article><ShieldCheck size={18} /><div><b>Protected storage</b><span>Server-checked access</span></div></article>
-      </section>
-      <footer>ACE FILE PORTAL <span>·</span> DEVELOPMENT PREVIEW <span>·</span> NOT DEPLOYED</footer>
-    </main>
-  );
+    <section className="feature-row">
+      <article><LockKeyhole size={18} /><div><b>Private by default</b><span>No public file links</span></div></article>
+      <article><FileText size={18} /><div><b>Study-ready formats</b><span>Documents and images</span></div></article>
+      <article><ShieldCheck size={18} /><div><b>Your Drive storage</b><span>Your account, your files</span></div></article>
+    </section>
+    <footer>ACE FILE PORTAL <span>·</span> PERSONAL USE <span>·</span> GOOGLE DRIVE STORAGE</footer>
+  </main>;
 }
