@@ -154,7 +154,7 @@ export default function App() {
     if (file.size === 0) { setMessage("Empty files cannot be uploaded."); return; }
     setBusy(true); setUploadingName(file.name); setProgress(10); setMessage("");
     try {
-      await uploadDriveFile(token, folderId, file);
+      await uploadDriveFile(token, folderId, file, setProgress);
       setProgress(100); await loadFiles(token, folderId); setMessage("Upload complete. The file is stored in your Google Drive.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Upload failed. Your original file remains on this device."); }
     finally { setBusy(false); setUploadingName(""); setProgress(0); }
