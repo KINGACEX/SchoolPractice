@@ -7,7 +7,7 @@ A mobile-first, single-user utility for staging personal attachments in the user
 - Branch: `ace-file-portal`
 - Existing UI: dashboard built against the former Cloudflare Worker API.
 - Existing API source: Cloudflare Worker + D1 + R2 + Cloudflare Access draft; **legacy design only, not deployed**.
-- New target: browser-only Google Drive integration with static hosting; implementation not started.
+- New target: browser-only Google Drive integration with GitHub Pages static hosting; implementation not started.
 - Hosting: no live deployment.
 - Storage: no Drive integration configured.
 - CI: previous frontend typecheck/build and Worker typecheck/unit tests passed; this validates source only.
@@ -29,7 +29,7 @@ This is a personal utility, not a commercial service or public SaaS.
 ## Target architecture
 
 - Frontend: React + TypeScript + Vite.
-- Hosting: Cloudflare Pages Free if deployment is available without payment-card checkout. GitHub stores source and runs CI.
+- Hosting: GitHub Pages via GitHub Actions. The existing repository is public, so the static site will also be public. Only static application code may be published; never publish user files, credentials, tokens, or private metadata.
 - Auth/API: browser-based Google OAuth with the narrowest practical scope (prefer `drive.file`) and Google Picker where needed.
 - File bytes: the user's own Google Drive, in a dedicated app folder.
 - Metadata: Drive file metadata/app properties where practical; avoid adding a database unless required.
