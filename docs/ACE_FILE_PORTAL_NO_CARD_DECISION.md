@@ -17,24 +17,21 @@ The portal does not bypass ChatGPT plan limits. Storing a file externally does n
 Prefer the smallest architecture that meets the personal-use requirement:
 
 - **Frontend:** existing React + TypeScript + Vite single-page application.
-- **Static hosting:** Cloudflare Pages Free, provided project creation and deployment are available without adding payment details. Pages is a static hosting option; do not enable Workers paid features, R2, Access, or other card-gated services for this project.
-- **Source and CI:** GitHub branch `ace-file-portal`; GitHub Actions may build and validate the app. GitHub remains the source-code host, not the attachment store.
+- **Static hosting:** GitHub Pages using GitHub Actions, subject to confirming Pages can be enabled on the existing public repository. GitHub Free supports Pages for public repositories. The site itself is publicly reachable, so only application code may be published; never publish user files, secrets, tokens, or private metadata.
+- **Source and CI:** GitHub branch `ace-file-portal`; GitHub Actions builds and publishes only the compiled static app from `ace-file-portal/dist`.
 - **Identity and Drive access:** Google OAuth using the narrowest practical scope, preferably `drive.file`, with the Google Picker where needed. The app should only manage files it creates or files the user explicitly selects for it.
 - **File storage:** the user's own Google Drive, in a dedicated app folder. The user's Drive quota is used.
 - **Metadata:** use Drive file metadata and app properties for portal-managed files where practical. Do not introduce Firestore or a custom API unless a concrete requirement cannot be met client-side.
 - **Runtime:** browser-only Google Drive API calls. Keep access tokens in memory only; do not put access or refresh tokens in localStorage, sessionStorage, source control, URLs, or logs. Re-authenticate when a token expires.
 - **Backend:** none for the first version. No Cloudflare Worker, D1, R2, Cloudflare Access, Firebase Functions, or Cloud Run is required for the personal-use MVP.
 
-## Why not GitHub Pages as the default host
+### Hosting privacy boundary
 
-GitHub Pages on GitHub Free requires a public repository, and published Pages sites are publicly accessible. This would make the app source and site public. The app must never contain secrets or user files, but Cloudflare Pages is the preferred static host if its Free-plan setup works without card checkout. GitHub can still host the source and CI. If Cloudflare Pages turns out to require payment details, stop and reassess rather than adding a card or changing repository visibility.
+GitHub Pages publishes a public website. This is acceptable only because the current repository is already public and the planned site contains static app code, not user data. Google authorization must remain required before any Drive operation. The app must never contain a client secret, access token, user file, or private Drive link. If the owner does not want the app/site public, do not use GitHub Pages; reassess Cloudflare Pages or another static host without changing repository visibility.
 
-Official GitHub documentation:
+Official references:
 - https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site
-- https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages
-
-Cloudflare Pages documentation:
-- https://developers.cloudflare.com/pages/
+- https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
 
 ## Personal-use MVP features
 
@@ -77,17 +74,18 @@ The existing D1 database is currently unused. Leave it in place; do not delete i
 ## Implementation sequence
 
 1. Inspect the actual branch source tree and current app before changing code. Preserve existing unrelated QuizForge work.
-2. Confirm the existing frontend can be built and tested independently.
-3. Verify Cloudflare Pages project creation is available on the existing Free account without payment-card checkout. If not, stop and report the exact blocker.
-4. Confirm Google Drive API and OAuth can be configured without billing or broad Drive permissions.
-5. Implement the browser-only Drive adapter and personal-use UI.
-6. Add tests for authorization state, upload/list/download/delete, expired/revoked access, quota errors, and interrupted transfers.
-7. Deploy only after the build and security checks pass. Do not make the app public in a way that exposes files or credentials.
+2. Refactor the existing UI away from Cloudflare Worker endpoints and public share-link controls.
+3. Implement and test the browser-only Google Drive adapter using a narrow OAuth scope.
+4. Add a GitHub Pages workflow that builds and publishes only the static frontend. Keep it separate from the CI workflow.
+5. Confirm Google Drive API and OAuth can be configured without billing or broad Drive permissions.
+6. Test upload, list, download, delete, expired/revoked access, quota errors, and interrupted transfers.
+7. Deploy only after the build and security checks pass. The public site must not expose files or credentials.
 
 ## Explicitly not done
 
 - No Firebase project or Firebase service created for ACE File Portal.
 - No Google Cloud project, Drive API configuration, OAuth client, or consent screen created.
+- No GitHub Pages site enabled or deployed.
 - No Cloudflare Pages project created or deployed.
 - No Worker deployed and no D1 migrations applied.
 - No R2 or Cloudflare Access enabled.
@@ -100,5 +98,4 @@ The existing D1 database is currently unused. Leave it in place; do not delete i
 - Google Drive API scopes: https://developers.google.com/workspace/drive/api/guides/api-specific-auth
 - Google Drive API usage tiers: https://developers.google.com/workspace/guides/quota-usage-tiers
 - Google Drive API quotas: https://developers.google.com/workspace/drive/api/guides/quotas
-- Cloudflare Pages: https://developers.cloudflare.com/pages/
 - GitHub Pages availability and visibility: https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site
