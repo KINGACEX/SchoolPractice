@@ -100,7 +100,7 @@ export default function App() {
   const [progress, setProgress] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const tokenClient = useRef<GoogleTokenClient | null>(null);
-  const pendingToken = useRef<((value: string) => void) | null>(null);
+  const pendingToken = useRef<((value: string | null, error?: string) => void) | null>(null);
 
   useEffect(() => {
     if (!CLIENT_ID) { setAuthState("unconfigured"); return; }
@@ -114,6 +114,7 @@ export default function App() {
         client_id: CLIENT_ID, scope: DRIVE_SCOPE,
         callback: response => {
           if (response.error || !response.access_token) {
+            pendingToken.current?.(null, response.error || "Google authorization was not completed.");
             pendingToken.current = null;
             setBusy(false);
             setAuthState("signed-out");
@@ -147,11 +148,18 @@ export default function App() {
     setBusy(true); setMessage("");
     try {
       const activeToken = await new Promise<string>((resolve, reject) => {
-        pendingToken.current = resolve;
+        pendingToken.current = (value, error) => {
+          if (error || !value) reject(new Error(error || "Google authorization was not completed."));
+          else resolve(value);
+        };
         try { tokenClient.current?.requestAccessToken({ prompt: "consent" }); }
-        catch (error) { reject(error); }
+        catch (error) { pendingToken.current = null; reject(error); }
         window.setTimeout(() => {
-          if (pendingToken.current) { pendingToken.current = null; reject(new Error("Google sign-in timed out. Please retry.")); }
+          if (pendingToken.current) {
+            const finish = pendingToken.current;
+            pendingToken.current = null;
+            finish(null, "Google sign-in timed out. Please retry.");
+          }
         }, 60000);
       });
       const folder = await getOrCreateFolder(activeToken);
