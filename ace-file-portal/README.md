@@ -1,75 +1,78 @@
 # ACE File Portal
 
-A mobile-first private file portal for educational materials. This project lives in its own directory and branch; it must not modify the existing Juaben QUIZFORGE application.
+A mobile-first, single-user utility for staging personal attachments in the user's own Google Drive, then retrieving them to attach to ChatGPT when uploads are available. This project lives in its own directory and branch; it must not modify the existing Juaben QUIZFORGE application.
 
 ## Current status
 
 - Branch: `ace-file-portal`
-- Frontend: dashboard and authenticated-library UI implemented; GitHub Actions frontend typecheck and production build passed.
-- API: Cloudflare Worker source, D1 migrations, bounded upload reader, atomic share-link rotation, one-active-share database constraint, and unit tests added; Worker typecheck and unit tests passed in GitHub Actions.
-- Authentication: Cloudflare Access JWT verification implemented in source; account/hostname configuration not provisioned.
-- Storage: private R2 binding specified; bucket not created or connected.
-- Database: D1 schema committed; database not created or connected.
-- CI: frontend typecheck/build and Worker typecheck/unit-test workflow passed in GitHub Actions run #45 after the latest database migration and documentation updates. Worker validation: 12 unit tests passed.
-- Deployment: **not deployed**.
-- Charges: **not authorized**.
+- Existing UI: dashboard built against the former Cloudflare Worker API.
+- Existing API source: Cloudflare Worker + D1 + R2 + Cloudflare Access draft; **legacy design only, not deployed**.
+- New target: browser-only Google Drive integration with static hosting; implementation not started.
+- Hosting: no live deployment.
+- Storage: no Drive integration configured.
+- CI: previous frontend typecheck/build and Worker typecheck/unit tests passed; this validates source only.
+- Billing: no payment method added; no paid resources authorized.
 
-## Product requirements
+## Authoritative product scope
 
-- Private sign-in and per-user file access.
-- Upload, list, preview, download, organize, and delete supported learning files.
-- Show file name, type, size, and upload date.
-- Responsive Android-first interface with progress and clear error states.
-- Enforce file size/type limits on the server, not only in the browser.
-- Keep uploaded content in private object storage; never commit uploads to Git.
-- Keep credentials and environment secrets out of source control.
+This is a personal utility, not a commercial service or public SaaS.
 
-## Proposed architecture
+- One owner only; no public registration or multi-user support.
+- No subscriptions, payment processing, advertising, or public file discovery.
+- Store the user's files in a dedicated folder in their own Google Drive; Drive quota is consumed.
+- Upload, list, search, download, and delete files created by the app.
+- Keep files private. No public share links in the MVP.
+- Provide a download-to-device path so the user can attach the file to ChatGPT when uploads are available.
+
+**ChatGPT limitation:** this portal cannot reset, extend, or bypass ChatGPT usage or upload limits. A private Drive link does not automatically grant ChatGPT access. The portal is a staging and retrieval tool, not an alternate ChatGPT upload channel.
+
+## Target architecture
 
 - Frontend: React + TypeScript + Vite.
-- API: Cloudflare Workers.
-- Identity: Cloudflare Access JWT validation.
-- Metadata: Cloudflare D1.
-- File objects: private Cloudflare R2 bucket.
+- Hosting: Cloudflare Pages Free if deployment is available without payment-card checkout. GitHub stores source and runs CI.
+- Auth/API: browser-based Google OAuth with the narrowest practical scope (prefer `drive.file`) and Google Picker where needed.
+- File bytes: the user's own Google Drive, in a dedicated app folder.
+- Metadata: Drive file metadata/app properties where practical; avoid adding a database unless required.
+- Token handling: access tokens in memory only; never persist tokens in browser storage, URLs, logs, or source control.
+- Backend: none for the MVP.
 
-This architecture is implemented as source/configuration only. No Cloudflare resources have been provisioned. Confirm current account eligibility, service limits, privacy settings, and any billing implications before provisioning.
+The Cloudflare Worker, D1, R2 and Access implementation currently in the repository is retained as legacy source for reference. Do not deploy or provision it as part of the new design. The D1 database already created in the Cloudflare account remains unused and must not be deleted automatically.
 
-## Implemented API draft
+## MVP features
 
-See [Worker API documentation](worker/README.md) and [pre-test security review](SECURITY_REVIEW.md).
+1. Authorize the owner's Google Drive.
+2. Upload a file into the ACE File Portal folder.
+3. List and search portal-managed files.
+4. Download a selected file to the device.
+5. Delete a selected portal-managed file after confirmation.
+6. Show filename, file type, size, upload date, and Drive-storage notice.
+7. Sign out and provide a clear way to revoke the app's Google access.
+8. Work well on Android screens and handle upload progress, interruptions, and quota errors.
 
-- `GET /api/health` — non-sensitive readiness status.
-- `GET /api/me` — authenticated session check.
-- `GET /api/files` — list files owned by the authenticated identity.
-- `POST /api/files` — upload a file (20 MiB maximum).
-- `GET /api/files/:id` — download an owned file.
-- `GET /api/files/:id?preview=1` — preview PDF/images.
-- `DELETE /api/files/:id` — delete an owned file.
+Do not implement public share links or additional users in the MVP.
 
-Supported formats in the current API draft: PDF, DOCX, DOC, TXT, PNG, JPG and JPEG. Folder management, malware scanning, fine-grained IP rate limiting, account recovery and audit logging are not implemented. Share links are time-limited bearer links and require a narrowly scoped Cloudflare Access path exception at deployment.
+## Privacy and safety requirements
 
-## Security requirements
-
-1. Deny access by default; every file operation must be authenticated and scoped to the owning user.
-2. Never trust a user ID, object key, MIME type, or file size supplied only by the browser.
-3. Validate extensions, declared MIME type, file signatures where practical, and maximum size on the server.
-4. Use opaque object keys; do not use the original filename as a storage path.
-5. Keep the bucket private. Use authenticated downloads; do not expose public object URLs.
-6. Keep the current account/global quotas in place and add fine-grained rate limiting before enabling additional users.
-7. Do not store passwords or session tokens in localStorage.
-8. Do not log file contents, credentials, access tokens, or signed URLs.
-9. Provide explicit delete behavior for both metadata and stored objects.
-10. Do not deploy or enable billable resources without separate user approval.
-
-## ChatGPT sharing limitation
-
-A portal link does not automatically attach a file to ChatGPT. The user may share a link only if the portal is configured to make that specific file accessible to the intended recipient and the ChatGPT session can retrieve it. Private links, sign-in walls, and short-lived links may not be accessible to ChatGPT. Do not make the entire library public to work around this limitation.
+- Use the narrowest Drive scope and explain the permission in plain language.
+- Only manage files created by the app or explicitly selected by the owner.
+- Never make the entire Drive public.
+- Never create public links automatically.
+- Never store access/refresh tokens in localStorage or sessionStorage.
+- Never commit user files, OAuth credentials, client secrets, or service-account JSON.
+- Do not add billing, a payment method, or a paid quota tier.
+- Do not bypass age, identity, consent, or adult-review requirements. Any account ownership or consent decision requiring an adult must be reviewed by a parent/guardian.
+- If a required API or OAuth flow cannot be used safely without billing or broad Drive permissions, stop and report the blocker.
 
 ## Development rules
 
 - Keep all portal source under `ace-file-portal/`.
-- Preserve the existing QUIZFORGE branch and files.
-- Do not commit real learning files, personal documents, credentials, API keys, or service-account JSON.
-- Do not run deployment workflows.
-- Mark features as implemented only after tests verify them.
-- The Worker deployment script is present for future maintainers; it must not be run without separate approval.
+- Preserve existing QUIZFORGE work and all unrelated repository content.
+- Inspect current source before changing implementation.
+- Keep deployment separate from CI; no automatic production deployment until the static app and OAuth flow are tested.
+- Mark features complete only after tests verify them.
+
+## Documentation
+
+- [Personal no-card architecture decision](../docs/ACE_FILE_PORTAL_NO_CARD_DECISION.md)
+- [Legacy Worker API draft](worker/README.md)
+- [Security review and migration notes](SECURITY_REVIEW.md)
