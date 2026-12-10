@@ -1,76 +1,104 @@
-# ACE File Portal — No-Card Architecture Decision
+# ACE File Portal — Personal No-Card Architecture Decision
 
-**Status:** Proposed; implementation not yet started  
+**Status:** Personal-use architecture selected; implementation and deployment still pending  
 **Date:** 2026-12-10  
 **Scope:** Isolated `ace-file-portal` branch only
 
-## Decision
+## Purpose (authoritative)
 
-Do not activate Cloudflare R2 or Cloudflare Zero Trust for this project while their onboarding requires payment-card checkout. Keep the Cloudflare account on its current Free plan and do not add payment details, opt into paid tiers, or deploy billable resources.
+ACE File Portal is a private, single-user utility for temporarily staging and organizing the user's own attachments so they can retrieve and attach them to ChatGPT when the ChatGPT Free-plan upload allowance or another usage limit prevents an immediate upload.
 
-Evaluate a no-card architecture using:
+It is **not** a commercial service, public SaaS, multi-user product, or public file-sharing platform. Do not add registration for other users, subscriptions, payment processing, advertising, public file discovery, or public bearer links.
 
-- **Frontend:** existing React + TypeScript + Vite application.
-- **Compute/API:** Cloudflare Workers Free, subject to its published daily request and CPU limits.
-- **Metadata:** existing Cloudflare D1 database `ace-file-portal-db`.
-- **File bytes:** the signed-in user's Google Drive, accessed through the Google Drive REST API using OAuth 2.0. Files should live in a dedicated application folder and remain private in Drive.
-- **Authentication:** Google OAuth sign-in with server-side verification of identity tokens or authorization-code flow. Do not treat client-supplied email addresses as authenticated identity.
-- **Sharing:** initially keep sharing private to the owner. Do not implement public bearer links until token security, revocation, expiry, and Drive permissions are fully designed and tested.
+The portal does not bypass ChatGPT plan limits. Storing a file externally does not make ChatGPT automatically able to read it. A private Drive URL is not sufficient unless an explicitly supported Drive connection grants access. The normal fallback is to retrieve the file and attach it in ChatGPT when uploads are available again. Any link-sharing workflow must be opt-in, limited to non-sensitive files, and clearly explain who can access the link and how to revoke it.
 
-## Why this direction
+## Architecture decision
 
-Google's published Workspace API Standard Tier documentation says the standard tier is available at no cost and does not require a Google Cloud Billing account or credit card to get started. Google Drive API quotas still apply; the documented Standard Tier daily allowance is 5,000 requests per day per project/product. Do not opt into the Scaled Tier or link a billing account.
+Prefer the smallest architecture that meets the personal-use requirement:
 
-Cloudflare Workers Free currently documents 100,000 requests/day and 10 ms CPU time per request. D1 remains subject to free-plan read/write/storage limits. These are service limits, not a guarantee of unlimited capacity.
+- **Frontend:** existing React + TypeScript + Vite single-page application.
+- **Static hosting:** Cloudflare Pages Free, provided project creation and deployment are available without adding payment details. Pages is a static hosting option; do not enable Workers paid features, R2, Access, or other card-gated services for this project.
+- **Source and CI:** GitHub branch `ace-file-portal`; GitHub Actions may build and validate the app. GitHub remains the source-code host, not the attachment store.
+- **Identity and Drive access:** Google OAuth using the narrowest practical scope, preferably `drive.file`, with the Google Picker where needed. The app should only manage files it creates or files the user explicitly selects for it.
+- **File storage:** the user's own Google Drive, in a dedicated app folder. The user's Drive quota is used.
+- **Metadata:** use Drive file metadata and app properties for portal-managed files where practical. Do not introduce Firestore or a custom API unless a concrete requirement cannot be met client-side.
+- **Runtime:** browser-only Google Drive API calls. Keep access tokens in memory only; do not put access or refresh tokens in localStorage, sessionStorage, source control, URLs, or logs. Re-authenticate when a token expires.
+- **Backend:** none for the first version. No Cloudflare Worker, D1, R2, Cloudflare Access, Firebase Functions, or Cloud Run is required for the personal-use MVP.
 
-## Important trade-offs
+## Why not GitHub Pages as the default host
 
-1. Storage consumes the user's own Google Drive quota. The app must show that clearly and must not imply that it provides independent storage capacity.
-2. OAuth consent-screen configuration and app verification requirements must be checked before any public release. Keep the app in a restricted testing configuration until an adult account owner has reviewed the setup and the consent flow.
-3. Use the narrowest possible Drive scope. Prefer application-created files and an app-specific folder; avoid broad access to the user's entire Drive where possible.
-4. Never store Google refresh tokens in browser storage. If server-side token storage is required, encrypt tokens at rest and restrict access. If this cannot be implemented safely on the current free stack, use a browser-only OAuth flow with the corresponding security limitations and do not claim server-side protection.
-5. Drive API request quotas, file-size constraints, upload behavior, and OAuth policies must be tested before release.
-6. The current app's former R2 assumptions (private object keys, R2 bindings, object deletion, and download streaming) require a deliberate adapter layer. Do not perform a superficial R2-to-Drive string replacement.
+GitHub Pages on GitHub Free requires a public repository, and published Pages sites are publicly accessible. This would make the app source and site public. The app must never contain secrets or user files, but Cloudflare Pages is the preferred static host if its Free-plan setup works without card checkout. GitHub can still host the source and CI. If Cloudflare Pages turns out to require payment details, stop and reassess rather than adding a card or changing repository visibility.
 
-## Current Cloudflare account state (verified 2026-12-10)
+Official GitHub documentation:
+- https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site
+- https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages
 
-- Workers scripts: none deployed.
-- D1: `ace-file-portal-db` exists in WEUR; zero tables; no migrations applied.
-- R2: not enabled; API reports that R2 must be enabled through the dashboard.
-- Cloudflare Access: not enabled; API reports that Access must be enabled through the dashboard.
-- No live application exists.
+Cloudflare Pages documentation:
+- https://developers.cloudflare.com/pages/
 
-## Implementation gates
+## Personal-use MVP features
 
-Before coding the Drive adapter:
+1. Google sign-in / authorization for the owner's Drive.
+2. Upload a file into a dedicated ACE File Portal folder.
+3. List portal-managed files with filename, type, size, and upload date.
+4. Search/filter the user's portal-managed files.
+5. Download a selected file back to the device so it can be attached to ChatGPT.
+6. Delete a selected portal-managed file after confirmation.
+7. Show clear storage and permission information, including that files consume the user's Drive quota.
+8. Provide sign-out and a way to revoke the app's Google access.
 
-- Confirm the Google Cloud project and Drive API can remain on the no-billing Standard Tier.
-- Review OAuth consent-screen mode, test-user restrictions, scopes, and verification requirements.
-- Decide whether this portal is strictly single-user or multi-user. Do not assume a single-user design can safely be generalized.
-- Define token storage and revocation behavior.
-- Write integration tests for upload, list, download, delete, quota errors, and revoked authorization.
-- Keep sharing disabled until its permission model is proven.
+Do not build public sharing in the MVP. A future one-file sharing action, if genuinely needed, must default to private, require explicit confirmation, clearly describe the exposure, and provide a revocation path. Never create public links automatically.
 
-Before deployment:
+## Important ChatGPT limitation
 
-- Verify the Worker remains on the Free plan and configure spending controls where available.
-- Run unit and integration tests.
-- Confirm no secret, token, or private file URL is exposed in client code or logs.
-- Obtain adult review for any account ownership, OAuth consent, or payment-related decision that requires it.
+The portal cannot raise, reset, or circumvent ChatGPT Free-plan upload limits or message limits. It is a staging/retrieval tool. ChatGPT can read a Drive file only when the user provides it through a supported connection or another supported access path. Do not claim that copying a private Drive URL is enough. Do not make a file public just to work around a ChatGPT limit.
+
+## Google API and account safeguards
+
+- Confirm Google Drive API usage tier, OAuth consent-screen behavior, and test-user requirements before implementation.
+- Use the narrowest Drive scope and explain the permission in plain language.
+- Do not bypass age, identity, consent, or adult-review requirements. Any account ownership or consent decision that requires an adult must be reviewed by a parent/guardian.
+- Do not add a Google Cloud billing account or payment method. Do not opt into a paid or scaled quota tier.
+- If a required Google API or OAuth flow cannot be used safely without billing, broad Drive access, or an age/consent workaround, stop and report the blocker.
+- Handle upload failures, revoked access, expired tokens, quota responses, and interrupted transfers without losing the user's original local file.
+- Never log file contents, OAuth tokens, or private download URLs.
+
+## Existing infrastructure — preserve, do not expand
+
+Verified Cloudflare state as of 2026-12-10:
+- Cloudflare account remains on its Free plan.
+- D1 database `ace-file-portal-db` exists in WEUR but has zero tables and no migrations.
+- No Worker is deployed.
+- R2 is not enabled; dashboard activation previously required card checkout.
+- Cloudflare Access / Zero Trust is not enabled; activation previously required card checkout.
+
+The existing D1 database is currently unused. Leave it in place; do not delete it automatically. Do not activate R2 or Access, add payment details, upgrade plans, or create billable resources.
+
+## Implementation sequence
+
+1. Inspect the actual branch source tree and current app before changing code. Preserve existing unrelated QuizForge work.
+2. Confirm the existing frontend can be built and tested independently.
+3. Verify Cloudflare Pages project creation is available on the existing Free account without payment-card checkout. If not, stop and report the exact blocker.
+4. Confirm Google Drive API and OAuth can be configured without billing or broad Drive permissions.
+5. Implement the browser-only Drive adapter and personal-use UI.
+6. Add tests for authorization state, upload/list/download/delete, expired/revoked access, quota errors, and interrupted transfers.
+7. Deploy only after the build and security checks pass. Do not make the app public in a way that exposes files or credentials.
 
 ## Explicitly not done
 
-- No R2 subscription or bucket created.
-- No Zero Trust plan or Access application enabled.
-- No payment method added.
-- No Worker deployed.
-- No migrations applied.
-- No Google Cloud project, OAuth client, or Drive integration created.
-- No public share links enabled.
+- No Firebase project or Firebase service created for ACE File Portal.
+- No Google Cloud project, Drive API configuration, OAuth client, or consent screen created.
+- No Cloudflare Pages project created or deployed.
+- No Worker deployed and no D1 migrations applied.
+- No R2 or Cloudflare Access enabled.
+- No payment method added and no paid plan selected.
+- No public share links created.
+- No ChatGPT limit bypass implemented or claimed.
 
 ## Official references
 
-- Google Workspace API usage tiers: https://developers.google.com/workspace/guides/quota-usage-tiers
+- Google Drive API scopes: https://developers.google.com/workspace/drive/api/guides/api-specific-auth
+- Google Drive API usage tiers: https://developers.google.com/workspace/guides/quota-usage-tiers
 - Google Drive API quotas: https://developers.google.com/workspace/drive/api/guides/quotas
-- Cloudflare Workers limits: https://developers.cloudflare.com/workers/platform/limits/
-- Cloudflare D1 FAQ: https://developers.cloudflare.com/d1/reference/faq/
+- Cloudflare Pages: https://developers.cloudflare.com/pages/
+- GitHub Pages availability and visibility: https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site
