@@ -1,6 +1,6 @@
 # ACE File Portal — security review and migration notes
 
-**Status:** Existing Cloudflare Worker security review is historical source review only. The target personal-use Google Drive architecture has not yet been implemented or tested.
+**Status:** Existing Cloudflare Worker security review is historical source review only. The personal-use Google Drive frontend is implemented and passes GitHub Actions typecheck/build, but real OAuth and Drive integration tests have not yet been performed.
 
 ## Product security boundary
 
