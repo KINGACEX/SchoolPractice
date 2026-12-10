@@ -46,7 +46,7 @@ async function listDriveFiles(token: string, folderId: string): Promise<PortalFi
   const data = await driveJson<{ files?: PortalFile[] }>(await fetch("https://www.googleapis.com/drive/v3/files?q=" + query + "&orderBy=createdTime desc&pageSize=100&fields=files(id,name,mimeType,size,createdTime)", { headers: driveHeaders(token) }));
   return data.files ?? [];
 }
-async function uploadDriveFile(token: string, folderId: string, file: File): Promise<void> {
+async function uploadDriveFile(token: string, folderId: string, file: File, onProgress: (value: number) => void): Promise<void> {
   const metadata = { name: file.name, mimeType: file.type || "application/octet-stream", parents: [folderId] };
   const boundary = "ace_portal_" + crypto.randomUUID().replaceAll("-", "");
   const body = new Blob([
@@ -55,12 +55,24 @@ async function uploadDriveFile(token: string, folderId: string, file: File): Pro
     file,
     "\r\n--" + boundary + "--"
   ]);
-  const response = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", {
-    method: "POST",
-    headers: { ...driveHeaders(token), "Content-Type": "multipart/related; boundary=" + boundary },
-    body
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id");
+    xhr.setRequestHeader("Authorization", "Bearer " + token);
+    xhr.setRequestHeader("Content-Type", "multipart/related; boundary=" + boundary);
+    xhr.upload.onprogress = event => {
+      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) { onProgress(100); resolve(); return; }
+      let message = "Google Drive upload failed (" + xhr.status + ").";
+      try { message = JSON.parse(xhr.responseText).error?.message || message; } catch { /* retain status message */ }
+      reject(new Error(message));
+    };
+    xhr.onerror = () => reject(new Error("Network error during upload. Your original file remains on this device."));
+    xhr.onabort = () => reject(new Error("Upload was interrupted. Your original file remains on this device."));
+    xhr.send(body);
   });
-  await driveJson<{ id: string }>(response);
 }
 async function downloadDriveFile(token: string, file: PortalFile): Promise<void> {
   const response = await fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(file.id) + "?alt=media", { headers: driveHeaders(token) });
