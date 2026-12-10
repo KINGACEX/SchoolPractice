@@ -104,24 +104,37 @@ export default function App() {
 
   useEffect(() => {
     if (!CLIENT_ID) { setAuthState("unconfigured"); return; }
-    if (!window.google?.accounts?.oauth2) { setAuthState("error"); setMessage("Google sign-in could not load. Check your connection and reload."); return; }
-    tokenClient.current = window.google.accounts.oauth2.initTokenClient({
-      client_id: CLIENT_ID, scope: DRIVE_SCOPE,
-      callback: response => {
-        if (response.error || !response.access_token) {
+    const initialiseGoogle = () => {
+      if (!window.google?.accounts?.oauth2) {
+        setAuthState("error");
+        setMessage("Google sign-in could not initialise. Check your connection and reload.");
+        return;
+      }
+      tokenClient.current = window.google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID, scope: DRIVE_SCOPE,
+        callback: response => {
+          if (response.error || !response.access_token) {
+            pendingToken.current = null;
+            setBusy(false);
+            setAuthState("signed-out");
+            setMessage(response.error || "Google authorization was not completed.");
+            return;
+          }
+          setToken(response.access_token);
+          pendingToken.current?.(response.access_token);
           pendingToken.current = null;
-          setBusy(false);
-          setAuthState("signed-out");
-          setMessage(response.error || "Google authorization was not completed.");
-          return;
-        }
-        setToken(response.access_token);
-        pendingToken.current?.(response.access_token);
-        pendingToken.current = null;
-      },
-      error_callback: error => { setBusy(false); setAuthState("signed-out"); setMessage(error.message || "Google sign-in was cancelled."); }
-    });
-    setAuthState("signed-out");
+        },
+        error_callback: error => { setBusy(false); setAuthState("signed-out"); setMessage(error.message || "Google sign-in was cancelled."); }
+      });
+      setAuthState("signed-out");
+    };
+    if (window.google?.accounts?.oauth2) { initialiseGoogle(); return; }
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.onload = initialiseGoogle;
+    script.onerror = () => { setAuthState("error"); setMessage("Google sign-in could not load. Check your connection and reload."); };
+    document.head.appendChild(script);
   }, []);
 
   const loadFiles = useCallback(async (activeToken: string, activeFolder: string) => {
