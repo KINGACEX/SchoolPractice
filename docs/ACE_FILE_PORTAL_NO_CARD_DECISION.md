@@ -1,6 +1,6 @@
 # ACE File Portal — Personal No-Card Architecture Decision
 
-**Status:** Personal-use architecture selected; implementation and deployment still pending  
+**Status:** Personal-use frontend implemented; CI build/typecheck passed on 2026-12-10; OAuth configuration and deployment pending  
 **Date:** 2026-12-10  
 **Scope:** Isolated `ace-file-portal` branch only
 
@@ -85,6 +85,7 @@ The existing D1 database is currently unused. Leave it in place; do not delete i
 
 - No Firebase project or Firebase service created for ACE File Portal.
 - No Google Cloud project, Drive API configuration, OAuth client, or consent screen created.
+- Browser frontend now implements the Google Identity Services token flow, private Drive folder creation, upload/list/search/download/delete, and disconnect. It has not yet been tested against a real Google account.
 - No GitHub Pages site enabled or deployed.
 - No Cloudflare Pages project created or deployed.
 - No Worker deployed and no D1 migrations applied.
