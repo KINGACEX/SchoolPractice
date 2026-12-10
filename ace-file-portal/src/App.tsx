@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CloudUpload, Download, FileImage, FileText, FolderOpen, LockKeyhole, RefreshCw, Search, ShieldCheck, Trash2, X, LogOut, HardDrive } from "lucide-react";
+import { CloudUpload, Download, FileImage, FileText, FolderOpen, LockKeyhole, Search, ShieldCheck, Trash2, X, LogOut, HardDrive } from "lucide-react";
 
 type PortalFile = { id: string; name: string; mimeType: string; size: number; createdTime: string };
 type GoogleTokenClient = { requestAccessToken: (options?: { prompt?: string }) => void };
