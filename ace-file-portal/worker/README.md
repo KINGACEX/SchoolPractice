@@ -1,6 +1,8 @@
-# Worker API (implementation draft)
+> **LEGACY IMPLEMENTATION — DO NOT DEPLOY.** This Worker belongs to the earlier Cloudflare Access + D1 + R2 design. The current approved product direction is a single-user, browser-only Google Drive portal hosted as a static site. No Worker, D1 migration, R2 bucket, Cloudflare Access app, or deployment is needed for that MVP. This documentation is retained only for historical reference.
 
-The API is designed for a same-origin deployment behind Cloudflare Access. It rejects all file operations unless a valid Cloudflare Access JWT is present and verified against the configured team issuer, signing keys, and application audience.
+# Worker API (legacy implementation draft)
+
+The API was designed for a same-origin deployment behind Cloudflare Access. It rejects all file operations unless a valid Cloudflare Access JWT is present and verified against the configured team issuer, signing keys, and application audience.
 
 ## Routes
 
@@ -31,7 +33,7 @@ The Worker enforces a 20 MiB per-file maximum, a 250 MiB per-account storage cap
 
 Share links are bearer links: anyone who possesses the URL can download that one file until expiry or revocation. Tokens contain 256 bits of random data; only a SHA-256 hash is stored in D1. A newly created link revokes the previous active link for that file. Links expire after 24 hours, are served as downloads, and use no-store/no-referrer/noindex headers.
 
-When deploying behind Cloudflare Access, configure the Access application so the exact path `/api/share/*` bypasses the interactive Access gate. The Worker still validates the high-entropy token against D1 on every download. Do not bypass Access for any other API path. This path exception has not been configured or deployed.
+This share-link design is out of scope for the current personal-use MVP. Do not enable or deploy it.
 
 ## Required bindings and configuration
 
@@ -39,7 +41,7 @@ When deploying behind Cloudflare Access, configure the Access application so the
 - Private R2 bucket binding `FILES`.
 - `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` for Cloudflare Access JWT verification.
 
-No database or bucket has been created. The placeholder database ID in `wrangler.toml` is intentionally unusable until a separately approved provisioning step. Do not deploy this Worker before replacing it and configuring Access.
+No database or bucket has been created for this Worker. The placeholder database ID in `wrangler.toml` is intentionally unusable. Do not deploy this Worker.
 
 ## Security and known limitations
 
@@ -49,11 +51,10 @@ No database or bucket has been created. The placeholder database ID in `wrangler
 - Downloads are streamed through the authenticated Worker; no public object URL is returned.
 - Responses are marked no-store; file responses use nosniff and a safe ASCII download filename.
 - Upload bodies are read through a bounded stream reader; the Worker stops reading once the configured maximum is exceeded, then buffers at most 20 MiB before writing to R2.
-- A basic rolling 24-hour per-account upload cap and storage quotas are implemented. Quota checks are best-effort under concurrent uploads; they are not a substitute for account-level billing controls. Fine-grained IP rate limiting, malware scanning, account recovery, user-facing sign-in, folder support, and audit logging are not implemented yet.
-- Cloudflare Access must be configured to protect the hostname and restrict access to intended users before the API is usable.
-- Do not place tokens, secrets, private files, or account exports in this repository.
+- Quota checks are best-effort under concurrent requests; they are not a substitute for account-level billing controls.
+- No end-to-end tests against real Cloudflare Access, D1, or R2 bindings have been performed.
 
-## Local checks
+## Local checks for the archived source
 
 From this directory, install dependencies and run:
 
@@ -63,4 +64,4 @@ npm run typecheck
 npm test
 ```
 
-The Worker tests cover filename sanitisation, extension handling, common file signatures, the hard upload-size cap, and bounded request-body reading. They do not replace end-to-end tests against real Cloudflare Access, D1, or R2 bindings.
+These tests validate the archived Worker source only. They do not indicate that the Worker is deployed or part of the current product.
